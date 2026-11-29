@@ -42,7 +42,9 @@
   // Public settings. Secrets (PayPal/Stripe/Google secret keys, Resend key) are set with
   // `npx wrangler secret put NAME` — see README.md. Never put secrets in this file.
   "vars": {
-    "APP_URL": "https://vycheckout.com",
+    "APP_URL": "https://galaxyvy.com",
+    // Every other address (vycheckout.com, www.) forwards here; /api and /webhooks keep working where they are
+    "CANONICAL_HOST": "galaxyvy.com",
     "ADMIN_EMAILS": "dabarey24@gmail.com",
     "PAYPAL_ENV": "live",
     "PAYPAL_CLIENT_ID": "AR1RkGACuxqHKQ0dKzFlCFRXRU5oyVX1lGRQurw_PAYFjItOtl1mR8-DvMykAnB8Uhp9pd1l46Ml42uW",
