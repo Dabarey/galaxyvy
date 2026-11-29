@@ -576,7 +576,13 @@ async function googleCallback(env, request, ctx) {
       grant_type: "authorization_code"
     })
   });
-  if (!tokRes.ok) return fail("Google sign-in failed. Please try again.");
+  if (!tokRes.ok) {
+    // Google's reason (e.g. invalid_client = wrong secret), kept for the admin; never includes the secret
+    const e = await tokRes.json().catch(() => ({}));
+    await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('google_last_error', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .bind(`${nowIso()} ${tokRes.status} ${String(e.error || "")} ${String(e.error_description || "").slice(0, 300)} client=${String(env.GOOGLE_CLIENT_ID || "").slice(0, 12)} secret_set=${!!env.GOOGLE_CLIENT_SECRET}`).run().catch(() => {});
+    return fail("Google sign-in failed. Please try again.");
+  }
   const tok = await tokRes.json();
   const infoRes = await fetch(env.GOOGLE_USERINFO_URL || "https://openidconnect.googleapis.com/v1/userinfo", {
     headers: { Authorization: `Bearer ${tok.access_token}` }
