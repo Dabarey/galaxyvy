@@ -3043,10 +3043,10 @@ function renderConnectRequired(u, c, box) {
   box.innerHTML = '<div class="fs" style="margin-bottom:.8rem"><h3 style="margin-bottom:.35rem">💳 Set up payouts to start selling</h3>' +
     '<div style="font-size:.78rem;color:var(--ink2);line-height:1.5;margin-bottom:.7rem">To take payments, connect a free Stripe account (about 5 minutes: your ID and bank details). Buyers’ payments then go straight to you, minus the platform fee, and Stripe pays your bank automatically.</div>' +
     '<div class="fg" style="max-width:280px"><label>Where do you live?</label><select id="cn-country" onchange="cnCountry()"><option value="">Choose your country…</option>' + opts + '<option value="OTHER">My country isn’t listed</option></select></div>' +
-    '<div class="ibox" id="cn-other" style="display:none;margin-bottom:.6rem;flex-direction:column;align-items:stretch">🌍 <span>Ask us to let you sell with bank transfer payouts: your sales collect on GalaxyVy and you withdraw them by bank transfer from this page (after the payment hold, minimum ' + fmtAmt(minWd('bank', 'USD'), 'USD') + '). Our team reviews each request.</span>' +
+    '<div class="ibox" id="cn-other" style="display:none;margin-bottom:.6rem;flex-direction:column;align-items:stretch">🌍 <span>Sell with bank transfer payouts: your sales collect on GalaxyVy and you withdraw them by bank transfer from this page (after the payment hold, minimum ' + fmtAmt(minWd('bank', 'USD'), 'USD') + ').</span>' +
       '<div class="fg" style="max-width:280px;margin-top:.6rem"><label>Your country</label><select id="cn-manual-c"><option value="">Choose…</option>' + manualCountryOpts(c.countries) + '</select></div>' +
       '<div class="fg"><label>What will you sell? (optional)</label><textarea id="cn-manual-note" maxlength="500" rows="2" placeholder="e.g. handmade jewellery, digital art, fan subscription"></textarea></div>' +
-      '<button class="ba" id="cn-manual-btn" onclick="useManualPayouts()">Send request</button></div>' +
+      '<button class="ba" id="cn-manual-btn" onclick="useManualPayouts()">Start selling</button></div>' +
     '<button class="ba" id="cn-btn" onclick="startConnect()"' + (u.email_verified ? '' : ' disabled') + '>Set up payouts</button>' +
     (u.email_verified ? '' : '<div style="font-size:.75rem;color:var(--ink3);margin-top:.4rem">Confirm your email address first.</div>') + '</div>';
 }
@@ -3060,7 +3060,7 @@ async function useManualPayouts() {
   const c = g('cn-manual-c')?.value;
   if (!c) { toast('Choose your country', 'er'); return; }
   const b = g('cn-manual-btn'); if (b) b.disabled = true;
-  try { await api('POST', '/api/connect/manual', { country: c, note: g('cn-manual-note')?.value.trim() || '' }); toast('Request sent — we’ll email you ✓', 'ok'); await refreshConnect(false); }
+  try { await api('POST', '/api/connect/manual', { country: c, note: g('cn-manual-note')?.value.trim() || '' }); toast('You can sell now ✓', 'ok'); await refreshConnect(false); }
   catch (e) { toast(e.message, 'er'); if (b) b.disabled = false; }
 }
 function cnCountry() {
@@ -3588,7 +3588,7 @@ async function renderAdminDash() {
     <button class="sbb admin-item" onclick="spA('a-txns',this)"><span class="si">💰</span>Transactions</button>
     <button class="sbb admin-item" onclick="spA('a-stats',this)"><span class="si">📊</span>Stats</button>
     <button class="sbb admin-item" onclick="spA('a-reports',this)"><span class="si">⚑</span>Reports<span class="sb-badge" id="rep-badge" hidden></span></button>
-    <button class="sbb admin-item" onclick="spA('a-sellers',this)"><span class="si">🏦</span>Sellers<span class="sb-badge" id="sel-badge" hidden></span></button>`;
+    <button class="sbb admin-item" onclick="spA('a-sellers',this)"><span class="si">🏦</span>Sellers</button>`;
 
   g('dash-dm').innerHTML = `
     <div class="panel active" id="a-wd">
@@ -3615,10 +3615,9 @@ async function renderAdminDash() {
     </div>
     <div class="panel" id="a-sellers">
       <div class="pt">Seller requests <span class="admin-badge">Admin</span></div>
-      <div class="ps">Creators in countries Stripe can’t pay out to. Approve them to let them sell; their sales collect in your Stripe account and you pay them from Withdrawals.</div>
+      <div class="ps">Bank-transfer creators are approved automatically. Check new ones here and revoke anyone who shouldn’t sell; their sales collect in your Stripe account and you pay them from Withdrawals.</div>
       <div style="margin-bottom:.85rem">
-        <button class="atab active" onclick="filterSellers('pending',this)">⏳ Waiting</button>
-        <button class="atab" onclick="filterSellers('approved',this)">✅ Approved</button>
+        <button class="atab active" onclick="filterSellers('approved',this)">✅ Approved</button>
         <button class="atab" onclick="filterSellers('rejected',this)">❌ Rejected</button>
       </div>
       <div id="sel-list"><div class="empty"><div class="empty-ic">🏦</div><p>Loading…</p></div></div>
@@ -3698,7 +3697,7 @@ async function resolveReport(type, id, action, btn) {
   loadReports();
 }
 // ── Admin: bank-transfer seller requests
-let _selFilter = 'pending';
+let _selFilter = 'approved';
 function filterSellers(f, btn) {
   _selFilter = f;
   btn.parentElement.querySelectorAll('.atab').forEach(b => b.classList.remove('active')); btn.classList.add('active');
@@ -4442,7 +4441,7 @@ else boot();
     <p>Before your links can take payments, you must set up payouts:</p>
     <ul>
       <li><strong>Stripe payouts:</strong> if you live in a country supported by Stripe Connect, you create a Stripe account through GalaxyVy. Stripe verifies your identity and bank details, and you also agree to the <a href="https://stripe.com/connect-account/legal" target="_blank" rel="noopener">Stripe Connected Account Agreement</a>.</li>
-      <li><strong>Bank transfer payouts:</strong> if you live in a country Stripe Connect does not cover, you may ask to sell with bank transfer payouts. We review each request and may approve, reject or later withdraw approval at our discretion.</li>
+      <li><strong>Bank transfer payouts:</strong> if you live in a country Stripe Connect does not cover, you can sell with bank transfer payouts. We may withdraw this option from any account at our discretion.</li>
     </ul>
     <p>You must choose the country where you actually live and use details that belong to you.</p>
 

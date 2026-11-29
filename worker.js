@@ -1806,17 +1806,24 @@ async function connectManual(env, request, ctx) {
   if (!/^[A-Z]{2}$/.test(country)) throw bad("Choose your country");
   if (CONNECT_COUNTRIES[country]) throw bad("Stripe supports your country, so please set up payouts with Stripe.", "use_stripe");
   if (u.payout_mode === "manual") throw bad("You're already approved for bank transfer payouts.");
-  if (u.payout_mode === "manual_pending") throw bad("Your request is already waiting for review.");
+  if (u.payout_mode === "manual_rejected") throw bad("Bank transfer payouts aren't available for your account. Contact support@galaxyvy.com.", "payout_rejected");
   await rateLimit(env, `payout-req:${u.id}`, 3, 864e5);
   const note = str(b.note, { max: 500, field: "Message" }) || null;
-  await env.DB.prepare("UPDATE users SET payout_mode = 'manual_pending', payout_country = ?, payout_note = ?, payout_requested_at = ? WHERE id = ?").bind(country, note, nowIso(), u.id).run();
-  await audit(env, u.id, "payout_manual_request", u.id, { country });
-  ctx.waitUntil(notifyAdmin(env, "New seller request (bank transfer payouts)", [
-    `${u.business_name || u.full_name} <${u.email}> wants to sell from ${country}.`,
+  // Approved automatically; the admin is told and can revoke it in Admin → Sellers
+  await env.DB.prepare("UPDATE users SET payout_mode = 'manual', payout_country = ?, payout_note = ?, payout_requested_at = ? WHERE id = ?").bind(country, note, nowIso(), u.id).run();
+  await audit(env, u.id, "payout_manual_auto_approve", u.id, { country });
+  const app = (env.APP_URL || "").replace(/\/$/, "");
+  ctx.waitUntil(notifyAdmin(env, "New bank-transfer seller (approved automatically)", [
+    `${u.business_name || u.full_name} <${u.email}> can now sell from ${country}.`,
     note ? `Their message: ${note}` : "",
-    `Review it in Admin \u2192 Sellers: ${(env.APP_URL || "").replace(/\/$/, "")}/`
+    `To revoke, open Admin \u2192 Sellers \u2192 Approved: ${app}/`
   ].filter(Boolean)));
-  return json({ ok: true, status: "pending" });
+  ctx.waitUntil(sendEmail(env, {
+    to: u.email,
+    subject: "You can start selling on GalaxyVy",
+    text: `You're all set — your payment links can take payments now. Your sales collect on GalaxyVy; after the payment hold, withdraw them by bank transfer from the Withdraw page.\n\n${app}/`
+  }));
+  return json({ ok: true, status: "approved" });
 }
 // Admin: approve or reject a bank-transfer seller request
 async function listSellerRequests(env, request) {
