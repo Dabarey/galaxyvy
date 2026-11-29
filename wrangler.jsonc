@@ -14,7 +14,7 @@
     "run_worker_first": ["/*"]
   },
 
-  // Connects vycheckout.com to this Worker on every deploy
+  // Connects galaxyvy.com (and the old vycheckout.com, which forwards) to this Worker on every deploy
   "routes": [
     { "pattern": "vycheckout.com", "custom_domain": true },
     { "pattern": "www.vycheckout.com", "custom_domain": true },
