@@ -386,6 +386,19 @@ tbody tr:hover td{background:var(--bg);}
 .ig-powered a{color:var(--acc);text-decoration:none;font-weight:600;}
 /* Share profile button in dashboard */
 /* Edit profile modal */
+.rp-reasons{display:grid;gap:.35rem;}
+.rp-r{display:flex;align-items:center;gap:.55rem;padding:.55rem .7rem;border:1.5px solid var(--bord);border-radius:10px;cursor:pointer;font-size:.84rem;font-weight:600;color:var(--ink1);}
+.rp-r input{width:16px;height:16px;accent-color:var(--red);margin:0;}
+.rp-r:has(input:checked){border-color:var(--red);background:rgba(239,68,68,.06);}
+.sh-report{display:block;width:100%;margin-top:.8rem;padding:.6rem;border:none;background:none;color:var(--red);font-weight:700;font-size:.82rem;cursor:pointer;font-family:inherit;border-top:1px solid var(--bord);}
+.rep-card{border:1px solid var(--bord);border-radius:12px;padding:.85rem;margin-bottom:.7rem;background:var(--surf);display:flex;gap:.8rem;flex-wrap:wrap;}
+.rep-card.urgent{border-color:var(--red);box-shadow:0 0 0 2px rgba(239,68,68,.15);}
+.rep-img{width:88px;height:88px;border-radius:8px;object-fit:cover;background:var(--bg2,#eee);flex-shrink:0;}
+.rep-body{flex:1;min-width:200px;}
+.rep-tags{display:flex;flex-wrap:wrap;gap:.3rem;margin:.35rem 0;}
+.rep-tag{font-size:.68rem;font-weight:700;padding:.15rem .45rem;border-radius:6px;background:#fee2e2;color:#991b1b;}
+.rep-acts{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem;}
+.sb-badge{margin-left:auto;background:var(--red);color:#fff;border-radius:999px;font-size:.65rem;font-weight:800;padding:.05rem .45rem;}
 .ep-ovl{position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.4);display:flex;align-items:flex-end;justify-content:center;opacity:0;pointer-events:none;transition:opacity .2s;}
 .ep-ovl.open{opacity:1;pointer-events:all;}
 .ep-box{background:var(--bg);border-radius:18px 18px 0 0;width:100%;max-width:520px;padding:1.4rem 1.4rem 2.2rem;transform:translateY(40px);transition:transform .25s cubic-bezier(.32,1,.36,1);}
@@ -2071,6 +2084,13 @@ function postActions(item, payUrl) {
   shB.onclick = function() { openShare(payUrl, item.is_post ? ((item.owner && item.owner.business_name) || 'A post') + ' on GalaxyVy' : item.name + ' — ' + priceLabel(item), 'Share this post'); };
   const sp = document.createElement('div'); sp.className = 'pa-sp';
   bar.appendChild(likeB); bar.appendChild(cmB); bar.appendChild(sp); bar.appendChild(shB);
+  const ownerId = item.owner && item.owner.id;
+  if (!currentUser || currentUser.id !== ownerId) {
+    const rpB = document.createElement('button'); rpB.className = 'pa'; rpB.innerHTML = '<span class="ic" style="font-size:.95rem">⚑</span>';
+    rpB.setAttribute('aria-label', 'Report'); rpB.title = 'Report';
+    rpB.onclick = function() { openReport({ item_id: item.id, label: item.is_post ? 'this post' : item.name }); };
+    bar.appendChild(rpB);
+  }
   const box = document.createElement('div'); box.className = 'post-cmts'; box.hidden = true;
   cmB.onclick = function() { if (item.locked) { toast('Subscribe to see this post'); return; } box.hidden = !box.hidden; if (!box.hidden) loadComments(item, box, cmB); };
   wrap.appendChild(bar); wrap.appendChild(box);
@@ -2297,7 +2317,8 @@ function profileLink(o) { return location.origin + profPath(o); }
 // ── Share sheet (WhatsApp, Facebook, X, Telegram, Email, copy, phone share menu)
 let _share = { url: '', text: '' };
 function openShare(url, text, title) {
-  _share = { url: url, text: text || '' };
+  _share = { url: url, text: text || '', report: arguments[3] || null };
+  const rb = g('sh-report'); if (rb) { rb.hidden = !_share.report; if (_share.report) rb.textContent = _share.report.user_id ? '⚑ Report this profile' : '⚑ Report this post'; }
   g('sh-title').textContent = title || 'Share';
   g('sh-url').value = url;
   g('sh-copy').textContent = 'Copy';
@@ -2311,6 +2332,29 @@ function openShare(url, text, title) {
   document.body.style.overflow = 'hidden';
 }
 function closeShare() { g('sh-ovl').classList.remove('open'); document.body.style.overflow = ''; }
+// ── Report a post or profile
+const REPORT_REASONS = [['spam','Spam or misleading'],['scam','Scam or fraud'],['nudity','Nudity or sexual content'],['underage','Involves a minor'],['violence','Violence or threats'],['hate','Hate or harassment'],['copyright','Stolen content / copyright'],['illegal','Illegal goods or services'],['other','Something else']];
+let _report = null;
+function openReport(target) {
+  if (!target) return;
+  if (!currentUser) { toast('Log in to report'); return; }
+  _report = target;
+  g('rp-title').textContent = '⚑ Report ' + (target.user_id ? 'profile' : (target.label === 'this post' ? 'post' : 'link'));
+  g('rp-reasons').innerHTML = REPORT_REASONS.map(([k, v]) => `<label class="rp-r"><input type="radio" name="rp-r" value="${k}"><span>${esc(v)}</span></label>`).join('');
+  g('rp-details').value = '';
+  g('rp-send').disabled = false; g('rp-send').textContent = 'Send report';
+  g('rp-ovl').classList.add('open'); document.body.style.overflow = 'hidden';
+}
+function closeReport() { g('rp-ovl').classList.remove('open'); document.body.style.overflow = ''; }
+async function sendReport() {
+  const r = document.querySelector('input[name="rp-r"]:checked');
+  if (!r) { toast('Choose a reason', 'er'); return; }
+  const b = g('rp-send'); b.disabled = true; b.textContent = 'Sending…';
+  try {
+    await api('POST', '/api/reports', { ..._report.user_id ? { user_id: _report.user_id } : { item_id: _report.item_id }, reason: r.value, details: g('rp-details').value.trim() });
+    closeReport(); toast('Thanks — we’ll review it ✓', 'ok');
+  } catch (e) { toast(e.message, 'er'); b.disabled = false; b.textContent = 'Send report'; }
+}
 async function shareCopy() {
   try { await navigator.clipboard.writeText(_share.url); }
   catch (e) { const i = g('sh-url'); i.select(); document.execCommand('copy'); }
@@ -3652,7 +3696,8 @@ async function renderAdminDash() {
     <button class="sbb admin-item active" onclick="spA('a-wd',this)"><span class="si">🏦</span>Withdrawals</button>
     <button class="sbb admin-item" onclick="spA('a-users',this)"><span class="si">👥</span>Users</button>
     <button class="sbb admin-item" onclick="spA('a-txns',this)"><span class="si">💰</span>Transactions</button>
-    <button class="sbb admin-item" onclick="spA('a-stats',this)"><span class="si">📊</span>Stats</button>`;
+    <button class="sbb admin-item" onclick="spA('a-stats',this)"><span class="si">📊</span>Stats</button>
+    <button class="sbb admin-item" onclick="spA('a-reports',this)"><span class="si">⚑</span>Reports<span class="sb-badge" id="rep-badge" hidden></span></button>`;
 
   g('dash-dm').innerHTML = `
     <div class="panel active" id="a-wd">
@@ -3677,6 +3722,15 @@ async function renderAdminDash() {
       <div class="ps">Platform-wide payment history</div>
       <div class="tw"><table><thead><tr><th>Date</th><th>User</th><th>Description</th><th>Gross</th><th>Fee</th><th>Net</th><th>Method</th></tr></thead><tbody id="adm-txn-tbl"></tbody></table></div>
     </div>
+    <div class="panel" id="a-reports">
+      <div class="pt">Reports <span class="admin-badge">Admin</span></div>
+      <div class="ps">Posts and profiles people reported. "Involves a minor" reports come first — handle them right away.</div>
+      <div style="margin-bottom:.85rem">
+        <button class="atab active" onclick="filterReports('open',this)">⚑ Open</button>
+        <button class="atab" onclick="filterReports('closed',this)">✓ Closed</button>
+      </div>
+      <div id="rep-list"><div class="empty"><div class="empty-ic">⚑</div><p>Loading…</p></div></div>
+    </div>
     <div class="panel" id="a-stats">
       <div class="pt">Platform Stats <span class="admin-badge">Admin</span></div>
       <div class="ps">Revenue and activity overview</div>
@@ -3688,14 +3742,62 @@ async function renderAdminDash() {
     <button class="mnb active" id="mn-awd" onclick="spAdminM('a-wd','mn-awd')"><span class="mnic">🏦</span>Payouts</button>
     <button class="mnb" id="mn-ausers" onclick="spAdminM('a-users','mn-ausers')"><span class="mnic">👥</span>Users</button>
     <button class="mnb" id="mn-atxns" onclick="spAdminM('a-txns','mn-atxns')"><span class="mnic">💰</span>Txns</button>
-    <button class="mnb" id="mn-astats" onclick="spAdminM('a-stats','mn-astats')"><span class="mnic">📊</span>Stats</button>`;
+    <button class="mnb" id="mn-astats" onclick="spAdminM('a-stats','mn-astats')"><span class="mnic">📊</span>Stats</button>
+    <button class="mnb" id="mn-arep" onclick="spAdminM('a-reports','mn-arep')"><span class="mnic">⚑</span>Reports</button>`;
 
   await loadAdminData();
 }
 
+// ── Admin: reports
+let _repFilter = 'open';
+function filterReports(f, btn) {
+  _repFilter = f;
+  btn.parentElement.querySelectorAll('.atab').forEach(b => b.classList.remove('active')); btn.classList.add('active');
+  loadReports();
+}
+async function loadReports() {
+  const el = g('rep-list'); if (!el) return;
+  let d; try { d = await api('GET', '/api/admin/reports?status=' + _repFilter); } catch (e) { el.innerHTML = empt('⚑', e.message); return; }
+  const badge = g('rep-badge');
+  if (badge) { badge.hidden = !d.open_count; badge.textContent = d.open_count; }
+  if (!d.reports.length) { el.innerHTML = empt('✅', _repFilter === 'open' ? 'No open reports. All clear.' : 'No closed reports yet.'); return; }
+  const stLabel = { removed: '🗑 Post removed', suspended: '🚫 Account suspended', dismissed: '✓ Dismissed' };
+  el.innerHTML = d.reports.map(r => {
+    const urgent = r.reasons.underage && r.status === 'open';
+    const tags = Object.entries(r.reasons).map(([k, n]) => `<span class="rep-tag">${esc(d.reasons[k] || k)}${n > 1 ? ' ×' + n : ''}</span>`).join('');
+    const who = r.owner.username ? '@' + r.owner.username : (r.owner.ref_code || '');
+    const profUrl = profPath(r.owner);
+    const it = r.item;
+    const title = r.target_type === 'user' ? '👤 Profile: ' + esc(r.owner.name) : (it.is_post ? '🖼 Post' : '🔗 ' + esc(it.name || 'Link')) + (it.fans_only ? ' · 🔒 subscribers only' : '') + (it.removed ? ' · removed' : '');
+    const img = it && it.image_url ? `<a href="${esc(it.image_url)}" target="_blank" rel="noopener"><img class="rep-img" src="${esc(it.image_url)}" alt="" loading="lazy"></a>` : '';
+    const key = esc(r.target_type) + "','" + esc(r.target_id);
+    const acts = r.status === 'open' ? `<div class="rep-acts">
+        ${r.target_type === 'item' ? `<a class="bxs" href="${esc(coUrl(it.type || 'col', r.target_id))}" target="_blank" rel="noopener">View</a><button class="bxs rd" onclick="resolveReport('${key}','remove',this)">🗑 Remove post</button>` : ''}
+        <button class="bxs rd" onclick="resolveReport('${key}','suspend',this)">🚫 Suspend ${esc(r.owner.name)}</button>
+        <button class="bxs" onclick="resolveReport('${key}','dismiss',this)">✓ Dismiss — it's fine</button></div>`
+      : `<div class="txn-sub" style="margin-top:.4rem">${stLabel[r.status] || esc(r.status)} · ${fd(r.resolved_at)}</div>`;
+    return `<div class="rep-card${urgent ? ' urgent' : ''}">${img}<div class="rep-body">
+      <div style="font-weight:800">${urgent ? '🚨 ' : ''}${title}</div>
+      <div class="txn-sub">by <a href="${profUrl}" target="_blank" rel="noopener">${esc(r.owner.name)}</a> ${esc(who)} · ${esc(r.owner.email || '')}${r.owner.suspended ? ' · <strong style="color:var(--red)">suspended</strong>' : ''}</div>
+      ${it && it.description ? `<div style="font-size:.8rem;margin-top:.35rem;white-space:pre-line;max-height:4.5em;overflow:hidden">${esc(it.description)}</div>` : ''}
+      <div class="rep-tags">${tags}</div>
+      <div class="txn-sub">${r.count} report${r.count === 1 ? '' : 's'} · last ${fd(r.last_at)}</div>
+      ${r.details.length ? `<div style="font-size:.74rem;color:var(--ink2);margin-top:.3rem">${r.details.map(x => '“' + esc(x) + '”').join('<br>')}</div>` : ''}
+      ${acts}</div></div>`;
+  }).join('');
+}
+async function resolveReport(type, id, action, btn) {
+  const msg = { remove: 'Remove this post? It disappears for everyone.', suspend: 'Suspend this account? They are logged out, their profile and posts are hidden, and they can’t take payments. You can undo this in Users.', dismiss: 'Dismiss these reports and leave it up?' }[action];
+  if (!confirm(msg)) return;
+  btn.disabled = true;
+  const d = await apiToast('POST', '/api/admin/reports/' + encodeURIComponent(type) + '/' + encodeURIComponent(id), { action });
+  if (!d) { btn.disabled = false; return; }
+  toast({ removed: 'Post removed ✓', suspended: 'Account suspended ✓', dismissed: 'Dismissed ✓' }[d.status] || 'Done ✓', 'ok');
+  loadReports();
+}
 let adminWdFilter = 'pending';
 async function loadAdminData() {
-  await Promise.all([loadAdminWds(), loadAdminUsers(), loadAdminTxns(), loadAdminStats()]);
+  await Promise.all([loadAdminWds(), loadAdminUsers(), loadAdminTxns(), loadAdminStats(), loadReports()]);
 }
 
 async function filterWdAdmin(status, btn) {
@@ -3977,6 +4079,7 @@ function spA(id, btn) {
   else if (id === 'a-users') loadAdminUsers();
   else if (id === 'a-txns') loadAdminTxns();
   else if (id === 'a-stats') loadAdminStats();
+  else if (id === 'a-reports') loadReports();
 }
 function spAdminM(pid, bid) {
   document.querySelectorAll('#dash-dm .panel').forEach(p => p.classList.remove('active'));
@@ -3987,6 +4090,7 @@ function spAdminM(pid, bid) {
   else if (pid === 'a-users') loadAdminUsers();
   else if (pid === 'a-txns') loadAdminTxns();
   else if (pid === 'a-stats') loadAdminStats();
+  else if (pid === 'a-reports') loadReports();
 }
 
 // ═══════════════════════════════════════════════
@@ -4508,6 +4612,24 @@ document.addEventListener('keydown', e => {
       <a id="sh-em"><span>📧</span>Email</a>
       <button onclick="shareNative()"><span>↗</span>More</button>
     </div>
+    <button class="sh-report" id="sh-report" hidden onclick="closeShare();openReport(_share.report)">⚑ Report this profile</button>
+  </div>
+</div>
+
+<!-- ══ REPORT MODAL ══ -->
+<div class="ep-ovl" id="rp-ovl" onclick="if(event.target===this)closeReport()">
+  <div class="ep-box">
+    <div class="ep-title" id="rp-title">⚑ Report</div>
+    <div class="photo-hint" style="margin-bottom:.7rem">Reports are private. The person won't know who reported them. Our team reviews every report.</div>
+    <div id="rp-reasons" class="rp-reasons"></div>
+    <div class="fg" style="margin:.7rem 0">
+      <label>More details (optional)</label>
+      <textarea id="rp-details" maxlength="500" rows="3" placeholder="Anything that helps us understand the problem"></textarea>
+    </div>
+    <div style="display:flex;gap:.5rem;justify-content:flex-end">
+      <button class="bxs" onclick="closeReport()">Cancel</button>
+      <button class="btn-danger" id="rp-send" onclick="sendReport()">Send report</button>
+    </div>
   </div>
 </div>
 
@@ -4675,7 +4797,8 @@ async function igToggleFollow() {
 function shareProfileUrl() {
   const url = window._currentProfileLink || (currentProfile && profileLink(currentProfile));
   if (!url) { toast('No profile to share', 'er'); return; }
-  openShare(url, window._currentProfileName || currentProfile?.business_name || 'My GalaxyVy profile', 'Share profile');
+  const other = _igProfileId && (!currentUser || currentUser.id !== _igProfileId);
+  openShare(url, window._currentProfileName || currentProfile?.business_name || 'My GalaxyVy profile', 'Share profile', other ? { user_id: _igProfileId, label: window._currentProfileName || 'this profile' } : null);
 }
 
 // ── Edit Profile Modal

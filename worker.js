@@ -1888,7 +1888,10 @@ async function postPhoto(env, request, id) {
      WHERE i.id = ? AND i.deleted_at IS NULL AND u.suspended = 0 AND u.deleted_at IS NULL`
   ).bind(String(id).slice(0, 64)).first();
   if (!i || !i.image_key || !POST_KEY_RE.test(i.image_key)) throw notFound();
-  if (i.fans_only && !await canSeeItem(env, await getSessionUser(env, request), i)) throw forbidden("Subscribe to see this post");
+  if (i.fans_only) {
+    const v = await getSessionUser(env, request);
+    if (!isAdmin(env, v) && !await canSeeItem(env, v, i)) throw forbidden("Subscribe to see this post");
+  }
   return sendPhoto(env, request, i.image_key, !!i.fans_only);
 }
 // The uploader's own preview of a photo before the post is saved
@@ -2994,6 +2997,105 @@ async function listUsers(env, request) {
     }))
   });
 }
+// ── Reports: anyone logged in can report a post or a profile; admins review them
+var REPORT_REASONS = { spam: "Spam or misleading", scam: "Scam or fraud", nudity: "Nudity or sexual content", underage: "Involves a minor", violence: "Violence or threats", hate: "Hate or harassment", copyright: "Stolen content / copyright", illegal: "Illegal goods or services", other: "Something else" };
+async function createReport(env, request, ctx) {
+  const u = await requireUser(env, request);
+  await rateLimit(env, `report:${u.id}`, 20, 36e5);
+  const b = await readJson(request);
+  const reason = String(b.reason || "");
+  if (!REPORT_REASONS[reason]) throw bad("Choose a reason");
+  const details = str(b.details, { max: 500, field: "Details" }) || null;
+  let target_type, target_id, owner_id, label;
+  if (b.item_id) {
+    const i = await env.DB.prepare("SELECT i.id, i.user_id, i.name, i.description, i.is_post FROM items i WHERE i.id = ? AND i.deleted_at IS NULL").bind(String(b.item_id).slice(0, 64)).first();
+    if (!i) throw notFound("Post not found");
+    target_type = "item"; target_id = i.id; owner_id = i.user_id; label = i.is_post ? (i.description || "a post").slice(0, 80) : i.name;
+  } else if (b.user_id) {
+    const o = await env.DB.prepare("SELECT id, business_name, full_name FROM users WHERE id = ? AND deleted_at IS NULL").bind(String(b.user_id).slice(0, 64)).first();
+    if (!o) throw notFound("Profile not found");
+    target_type = "user"; target_id = o.id; owner_id = o.id; label = o.business_name || o.full_name;
+  } else throw bad("Nothing to report");
+  if (owner_id === u.id) throw bad("You can't report yourself");
+  const before = await env.DB.prepare("SELECT COUNT(*) AS n FROM reports WHERE target_type = ? AND target_id = ? AND status = 'open'").bind(target_type, target_id).first();
+  try {
+    await env.DB.prepare("INSERT INTO reports (id, reporter_id, target_type, target_id, owner_id, reason, details) VALUES (?,?,?,?,?,?,?)").bind(newId(), u.id, target_type, target_id, owner_id, reason, details).run();
+  } catch (e) {
+    if (/UNIQUE/i.test(String(e && e.message))) return json({ ok: true, already: true });
+    throw e;
+  }
+  // Tell the admins the first time something is reported (and every time a minor is involved)
+  if ((!before.n || reason === "underage") && env.ADMIN_EMAILS) {
+    const app = env.APP_URL || "";
+    for (const to of env.ADMIN_EMAILS.split(",").map((x) => x.trim()).filter(Boolean)) {
+      ctx.waitUntil(sendEmail(env, {
+        to,
+        subject: `${reason === "underage" ? "🚨 URGENT " : "⚑ "}Report: ${REPORT_REASONS[reason]}`,
+        text: [`A ${target_type === "item" ? "post" : "profile"} was reported on GalaxyVy.`, "", `Reason: ${REPORT_REASONS[reason]}`, `What: ${label}`, details ? `Details: ${details}` : "", "", `Review it in Admin → Reports: ${app}/`].filter((x) => x !== "").join("\n")
+      }).catch(() => {}));
+    }
+  }
+  return json({ ok: true });
+}
+async function listReports(env, request) {
+  await requireAdmin(env, request);
+  const url = new URL(request.url);
+  const open = url.searchParams.get("status") !== "closed";
+  const { results } = await env.DB.prepare(
+    `SELECT r.target_type, r.target_id, r.owner_id, COUNT(*) AS n, MIN(r.created_at) AS first_at, MAX(r.created_at) AS last_at,
+            MAX(r.resolved_at) AS resolved_at, MAX(r.status) AS status,
+            GROUP_CONCAT(r.reason) AS reasons, GROUP_CONCAT(COALESCE(r.details, ''), char(30)) AS details,
+            o.business_name, o.full_name, o.email, o.suspended, o.ref_code, o.username,
+            i.name AS item_name, i.type AS item_type, i.description AS item_desc, i.image_key, i.is_post, i.fans_only, i.deleted_at AS item_deleted
+       FROM reports r JOIN users o ON o.id = r.owner_id
+       LEFT JOIN items i ON r.target_type = 'item' AND i.id = r.target_id
+      WHERE ${open ? "r.status = 'open'" : "r.status != 'open'"}
+      GROUP BY r.target_type, r.target_id
+      ORDER BY ${open ? "SUM(r.reason = 'underage') DESC, n DESC, last_at DESC" : "resolved_at DESC"} LIMIT 200`
+  ).all();
+  const openCount = await env.DB.prepare("SELECT COUNT(DISTINCT target_type || ':' || target_id) AS n FROM reports WHERE status = 'open'").first();
+  return json({
+    open_count: openCount.n,
+    reasons: REPORT_REASONS,
+    reports: results.map((r) => {
+      const counts = {};
+      for (const x of String(r.reasons || "").split(",")) if (x) counts[x] = (counts[x] || 0) + 1;
+      return {
+        target_type: r.target_type, target_id: r.target_id, owner_id: r.owner_id, count: r.n,
+        first_at: r.first_at, last_at: r.last_at, resolved_at: r.resolved_at, status: r.status,
+        reasons: counts, details: String(r.details || "").split("\u001e").filter(Boolean).slice(0, 10),
+        owner: { name: r.business_name || r.full_name, email: r.email, suspended: !!r.suspended, ref_code: r.ref_code, username: r.username },
+        item: r.target_type === "item" ? {
+          name: r.item_name, type: r.item_type, description: r.item_desc, is_post: !!r.is_post, fans_only: !!r.fans_only, removed: !!r.item_deleted,
+          image_url: r.image_key ? (POST_KEY_RE.test(r.image_key) ? `/api/posts/${r.target_id}/photo` : mediaUrl(r.image_key)) : null
+        } : null
+      };
+    })
+  });
+}
+async function resolveReport(env, request, type, id) {
+  const admin = await requireAdmin(env, request);
+  const b = await readJson(request);
+  const action = String(b.action || "");
+  if (!["remove", "suspend", "dismiss"].includes(action)) throw bad("Unknown action");
+  if (!["item", "user"].includes(type)) throw notFound();
+  const tid = String(id).slice(0, 64);
+  const r = await env.DB.prepare("SELECT owner_id FROM reports WHERE target_type = ? AND target_id = ? LIMIT 1").bind(type, tid).first();
+  if (!r) throw notFound("Report not found");
+  const now = nowIso();
+  const stmts = [];
+  if (action === "remove" && type === "item") stmts.push(env.DB.prepare("UPDATE items SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL").bind(now, tid));
+  if (action === "suspend" || (action === "remove" && type === "user")) {
+    if (r.owner_id === admin.id) throw bad("You can't suspend yourself");
+    stmts.push(env.DB.prepare("UPDATE users SET suspended = 1 WHERE id = ?").bind(r.owner_id));
+    stmts.push(env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(r.owner_id));
+  }
+  const status = action === "dismiss" ? "dismissed" : action === "suspend" || type === "user" ? "suspended" : "removed";
+  stmts.push(env.DB.prepare("UPDATE reports SET status = ?, resolved_at = ?, resolved_by = ? WHERE target_type = ? AND target_id = ? AND status = 'open'").bind(status, now, admin.id, type, tid));
+  await env.DB.batch(stmts);
+  await audit(env, admin.id, "report_" + action, `${type}:${tid}`);
+  return json({ ok: true, status });
+}
 async function setSuspended(env, request, id) {
   const admin = await requireAdmin(env, request);
   const b = await readJson(request);
@@ -3491,6 +3593,10 @@ async function route(request, env, ctx) {
       return listTransactions(env, request);
     case "GET /api/admin/stats":
       return stats(env, request);
+    case "POST /api/reports":
+      return createReport(env, request, ctx);
+    case "GET /api/admin/reports":
+      return listReports(env, request);
   }
   const seg = p.split("/").filter(Boolean);
   const [, res, rid] = seg;
@@ -3512,6 +3618,7 @@ async function route(request, env, ctx) {
       if (seg[4] === "payout") return sendPayout(env, request, seg[3], ctx);
       if (seg[4] === "payout-refresh") return refreshPayoutRoute(env, request, seg[3], ctx);
     }
+    if (res === "admin" && rid === "reports" && seg[3] && seg[4] && m === "POST") return resolveReport(env, request, seg[3], seg[4]);
     if (res === "admin" && rid === "users" && seg[3]) {
       if (m === "POST" && seg[4] === "suspend") return setSuspended(env, request, seg[3]);
       if (m === "POST" && seg[4] === "adjust") return adjustBalance(env, request, seg[3]);
