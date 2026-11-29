@@ -1959,6 +1959,9 @@ async function kycStart(env, request) {
   });
   if (!r.ok || !r.data?.url) {
     console.error("stripe identity", r.status, JSON.stringify(r.data?.error || r.data));
+    // Kept for the admin to read (Stripe's message only, never keys)
+    await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('kyc_last_error', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .bind(`${nowIso()} ${r.status} ${String(r.data?.error?.code || "")} ${String(r.data?.error?.message || "").slice(0, 400)}`).run().catch(() => {});
     throw new HttpError(503, "Identity verification isn't available right now. Please try again later or contact support.", "kyc_unavailable");
   }
   await env.DB.prepare("UPDATE users SET kyc_session_id = ?, kyc_status = 'pending', kyc_error = NULL WHERE id = ?").bind(r.data.id, u.id).run();
