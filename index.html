@@ -831,7 +831,7 @@ tbody tr:hover td{background:var(--bg);}
     <h1 class="lp-h1">Collect payments.<br><span style="color:var(--acc)">Share links.</span><br><span style="color:var(--gld)">Earn together.</span></h1>
     <p class="lp-sub">The simplest way to get paid online. Refer friends and earn 1% of everything they collect.</p>
 
-    <div class="lp-hint">Free to join · No monthly fees · Card &amp; PayPal</div>
+    <div class="lp-hint">Free to join · No monthly fees · Card payments</div>
   </div>
 
   <!-- MINI TRUST ROW -->
@@ -898,7 +898,7 @@ tbody tr:hover td{background:var(--bg);}
         <div class="lp-step-dot lp-step-blue"></div>
         <div>
           <div class="lp-step-t">Withdraw your balance</div>
-          <div class="lp-step-d">PayPal or bank transfer — your money, your way</div>
+          <div class="lp-step-d">Withdraw to your bank — or get paid automatically</div>
         </div>
       </div>
     </div>
@@ -1087,11 +1087,10 @@ tbody tr:hover td{background:var(--bg);}
     <a class="sp-lk" href="mailto:support@galaxyvy.com" style="display:block;text-decoration:none">📧 Email support@galaxyvy.com</a>
     <div class="trust-sec">
       <div class="trust-t">Trust &amp; Safety</div>
-      <div class="ti"><span class="tic">✓</span><span>PayPal — PCI DSS Level 1 compliant</span></div>
+      <div class="ti"><span class="tic">✓</span><span>Stripe — PCI DSS Level 1 certified</span></div>
       <div class="ti"><span class="tic">✓</span><span>256-bit TLS encryption on all payments</span></div>
       <div class="ti"><span class="tic">✓</span><span>Card details never touch our servers</span></div>
-      <div class="ti"><span class="tic">✓</span><span>PayPal Buyer Protection on eligible PayPal purchases</span></div>
-      <div class="ti"><span class="tic">✓</span><span>PayPal fraud detection &amp; dispute system</span></div>
+      <div class="ti"><span class="tic">✓</span><span>Stripe fraud detection on every card payment</span></div>
       <div class="ti"><span class="tic">✓</span><span>All withdrawals manually reviewed</span></div>
     </div>
   </div>
@@ -1545,17 +1544,17 @@ async function renderUserDash() {
         </div>
         <div class="fs" id="nc-pay-box" style="display:none;">
           <h3 id="nc-pay-title">Collect Payment</h3>
-          <div style="font-size:.8rem;color:var(--ink2);margin-bottom:.9rem;line-height:1.5;">Your customer pays below. Payment goes directly to your PayPal account.</div>
+          <div style="font-size:.8rem;color:var(--ink2);margin-bottom:.9rem;line-height:1.5;">Your customer pays below by card. The money goes to your GalaxyVy balance.</div>
 
-          <div class="pm-tabs"><button class="pm-tab active" onclick="swTab(this,'nc-pp-container-p','nc-sc-p')">🅿 PayPal</button><button class="pm-tab" onclick="swTab(this,'nc-sc-p','nc-pp-container-p')">💳 Card</button></div><div class="pm-pane active" id="nc-pp-container-p"><div id="nc-pp-container" style="min-height:50px;"></div></div><div class="pm-pane" id="nc-sc-p"><div class="sc-wrap"><div id="nc-sc"></div></div><div class="sc-err" id="nc-sc-err"></div><button class="sc-btn" id="nc-sc-btn" onclick="scPay('nc-sc')">Pay with Card</button></div>
-          <div style="font-size:.67rem;color:var(--ink3);text-align:center;margin-top:.4rem;line-height:1.5;">🔒 PayPal &amp; Stripe secured</div>
+          <div class="pm-pane active" id="nc-sc-p"><div class="sc-wrap"><div id="nc-sc"></div></div><div class="sc-err" id="nc-sc-err"></div><button class="sc-btn" id="nc-sc-btn" onclick="scPay('nc-sc')">Pay with Card</button></div>
+          <div style="font-size:.67rem;color:var(--ink3);text-align:center;margin-top:.4rem;line-height:1.5;">🔒 Secured by Stripe</div>
         </div>
       </div>
     </div>
     <!-- NEW SUBSCRIPTION -->
     <div class="panel" id="p-ns">
       ${newBar('p-ns')}
-      <div class="pt">New Subscription</div><div class="ps">Customers subscribe from the plan's link and are charged automatically every period (PayPal or card). They can cancel any time from their receipt email.</div>
+      <div class="pt">New Subscription</div><div class="ps">Customers subscribe from the plan's link and are charged automatically every period (by card). They can cancel any time from their receipt email.</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;max-width:860px;">
         <div class="fs"><h3>Plan details</h3>
           <div class="fg"><label>Plan Name</label><input type="text" id="ns-n" placeholder="e.g. Monthly Pro" oninput="nsPreview()"></div>
@@ -1575,8 +1574,8 @@ async function renderUserDash() {
           <h3 id="ns-pay-title">Collect First Payment</h3>
           <div style="font-size:.8rem;color:var(--ink2);margin-bottom:.9rem;line-height:1.5;">Collect the first subscription payment directly. Save the plan to share the link for future subscribers.</div>
 
-          <div class="pm-tabs"><button class="pm-tab active" onclick="swTab(this,'ns-pp-container-p','ns-sc-p')">🅿 PayPal</button><button class="pm-tab" onclick="swTab(this,'ns-sc-p','ns-pp-container-p')">💳 Card</button></div><div class="pm-pane active" id="ns-pp-container-p"><div id="ns-pp-container" style="min-height:50px;"></div></div><div class="pm-pane" id="ns-sc-p"><div class="sc-wrap"><div id="ns-sc"></div></div><div class="sc-err" id="ns-sc-err"></div><button class="sc-btn" id="ns-sc-btn" onclick="scPay('ns-sc')">Pay with Card</button></div>
-          <div style="font-size:.67rem;color:var(--ink3);text-align:center;margin-top:.4rem;line-height:1.5;">🔒 PayPal &amp; Stripe secured</div>
+          <div class="pm-pane active" id="ns-sc-p"><div class="sc-wrap"><div id="ns-sc"></div></div><div class="sc-err" id="ns-sc-err"></div><button class="sc-btn" id="ns-sc-btn" onclick="scPay('ns-sc')">Pay with Card</button></div>
+          <div style="font-size:.67rem;color:var(--ink3);text-align:center;margin-top:.4rem;line-height:1.5;">🔒 Secured by Stripe</div>
         </div>
       </div>
     </div>
@@ -1609,8 +1608,8 @@ async function renderUserDash() {
           <h3 id="nl-pay-title">Collect Payment Now</h3>
           <div style="font-size:.8rem;color:var(--ink2);margin-bottom:.9rem;line-height:1.5;">Customer can pay here directly, or save the link to share it.</div>
 
-          <div class="pm-tabs"><button class="pm-tab active" onclick="swTab(this,'nl-pp-container-p','nl-sc-p')">🅿 PayPal</button><button class="pm-tab" onclick="swTab(this,'nl-sc-p','nl-pp-container-p')">💳 Card</button></div><div class="pm-pane active" id="nl-pp-container-p"><div id="nl-pp-container" style="min-height:50px;"></div></div><div class="pm-pane" id="nl-sc-p"><div class="sc-wrap"><div id="nl-sc"></div></div><div class="sc-err" id="nl-sc-err"></div><button class="sc-btn" id="nl-sc-btn" onclick="scPay('nl-sc')">Pay with Card</button></div>
-          <div style="font-size:.67rem;color:var(--ink3);text-align:center;margin-top:.4rem;line-height:1.5;">🔒 PayPal &amp; Stripe secured</div>
+          <div class="pm-pane active" id="nl-sc-p"><div class="sc-wrap"><div id="nl-sc"></div></div><div class="sc-err" id="nl-sc-err"></div><button class="sc-btn" id="nl-sc-btn" onclick="scPay('nl-sc')">Pay with Card</button></div>
+          <div style="font-size:.67rem;color:var(--ink3);text-align:center;margin-top:.4rem;line-height:1.5;">🔒 Secured by Stripe</div>
         </div>
       </div>
     </div>
@@ -2722,10 +2721,10 @@ function onWdCur() {
   document.querySelectorAll('.wd-minv-bk').forEach(e => e.textContent = fmtAmt(bk, cur));
   const warn = g('wd-warn');
   if (warn) {
-    warn.classList.toggle('hidden', bal >= pp);
+    warn.classList.toggle('hidden', bal >= bk);
     warn.textContent = bal <= 0
       ? '⚠️ You have no ' + cur + ' balance to withdraw yet.'
-      : '⚠️ Your balance (' + fmtAmt(bal, cur) + ') is below the ' + fmtAmt(pp, cur) + ' PayPal minimum (' + fmtAmt(bk, cur) + ' for bank).';
+      : '⚠️ Your balance (' + fmtAmt(bal, cur) + ') is below the ' + fmtAmt(bk, cur) + ' minimum for a bank withdrawal.';
   }
 }
 
@@ -3159,8 +3158,8 @@ function openPay(item) {
 
   // Build modal body with a stable container div BEFORE opening overlay
   g('m-meth').innerHTML = `
-    <div class="pm-tabs"><button class="pm-tab active" onclick="swTab(this,'m-pp-p','m-sc-p')">🅿 PayPal</button><button class="pm-tab" onclick="swTab(this,'m-sc-p','m-pp-p')">💳 Card</button></div><div class="pm-pane active" id="m-pp-p"><div id="pp-modal-container" style="min-height:50px;"></div></div><div class="pm-pane" id="m-sc-p"><div class="sc-wrap"><div id="m-sc"></div></div><div class="sc-err" id="m-sc-err"></div><button class="sc-btn" id="m-sc-btn" onclick="scPay('m-sc')">Pay with Card</button></div>
-    <div style="font-size:.67rem;color:var(--ink3);text-align:center;margin-top:.5rem">🔒 PayPal &amp; Stripe secured</div>`;
+    <div class="pm-pane active" id="m-sc-p"><div class="sc-wrap"><div id="m-sc"></div></div><div class="sc-err" id="m-sc-err"></div><button class="sc-btn" id="m-sc-btn" onclick="scPay('m-sc')">Pay with Card</button></div>
+    <div style="font-size:.67rem;color:var(--ink3);text-align:center;margin-top:.5rem">🔒 Secured by Stripe</div>`;
 
   // Open overlay first so container is in DOM and visible
   g('pay-ovl').classList.add('open');
@@ -3170,11 +3169,7 @@ function openPay(item) {
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       scInit('m-sc', ctx);
-      renderPPButtons('pp-modal-container', ctx, (receipt) => {
-        closePay();
-        showReceipt(receipt);
-        setTimeout(() => loadUserData(), 300);
-      });
+      // PayPal removed: card only
     });
   });
 }
@@ -3401,11 +3396,9 @@ async function initCheckout(type, id) {
           </div>` : ''}
           ${isSub ? '' : `<textarea id="co-note" maxlength="300" placeholder="Message to ${esc(business)} (optional) — e.g. order number, size, delivery details"></textarea>`}
         </div>
-        <div class="pm-tabs"><button class="pm-tab active" onclick="swTab(this,'co-pp-p','co-sc-p')">🅿 PayPal</button><button class="pm-tab" onclick="swTab(this,'co-sc-p','co-pp-p');coCardInit()">💳 Card</button></div>
-        <div class="pm-pane active" id="co-pp-p"><div id="paypal-checkout-container" style="min-height:50px"></div></div>
-        <div class="pm-pane" id="co-sc-p"><div class="sc-wrap"><div id="co-sc"></div></div><div class="sc-err" id="co-sc-err"></div><button class="sc-btn" id="co-sc-btn" onclick="coCardPay()">${isSub ? 'Subscribe with Card' : 'Pay with Card'}</button></div>
+        <div class="pm-pane active" id="co-sc-p"><div class="sc-wrap"><div id="co-sc"></div></div><div class="sc-err" id="co-sc-err"></div><button class="sc-btn" id="co-sc-btn" onclick="coCardPay()">${isSub ? 'Subscribe with Card' : 'Pay with Card'}</button></div>
       </div>
-      <div style="font-size:.67rem;color:var(--ink3);text-align:center;margin-top:.7rem;line-height:1.5;">🔒 Payments processed by PayPal and Stripe. Card details never touch our servers.</div>
+      <div style="font-size:.67rem;color:var(--ink3);text-align:center;margin-top:.7rem;line-height:1.5;">🔒 Payments processed by Stripe. Card details never touch our servers.</div>
       <button class="co-share" onclick="openShare(location.href, coCtx.item.name + ' — ' + coCtx.item.business, 'Share this link')">↗ Share this link</button>
     </div>`;
 
@@ -3488,12 +3481,8 @@ function checkoutDone(receipt) {
 
 // PayPal buttons on the public checkout: one-time payment, or a recurring subscription
 function renderCheckoutButtons() {
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-      if (coCtx.type === 'sub') renderPPSubscribe('paypal-checkout-container', coCtx.item, checkoutDone);
-      else renderPPButtons('paypal-checkout-container', coCtx.item, checkoutDone);
-    });
-  });
+  // Card only (PayPal removed)
+  requestAnimationFrame(() => { requestAnimationFrame(() => { coCardInit(); }); });
 }
 
 // PayPal subscriptions need their own SDK instance (vault=true&intent=subscription)
@@ -3548,7 +3537,7 @@ function renderPPSubscribe(containerId, item, onSuccess) {
 function coCardInit() {
   if (_SE['co-sc'] && g('co-sc')?.querySelector('iframe')) return;
   scInit('co-sc', coCtx.item);
-  if (!_SE['co-sc']) { const e = g('co-sc-err'); if (e) e.textContent = 'Card payments are not available right now. Please use PayPal.'; }
+  if (!_SE['co-sc']) { const e = g('co-sc-err'); if (e) e.textContent = 'Card payments are not available right now. Please try again later.'; }
 }
 
 async function coCardPay() {
@@ -3998,12 +3987,11 @@ function _showPreview(boxId, containerId, titleId, nameVal, amtVal, curVal, sour
   const cardLive = _SE[scId] && document.getElementById(scId)?.querySelector('iframe');
   if (cardLive) _SE[scId].item = item;
 
-  // Debounce the PayPal render so it only fires 600ms after the user stops typing
+  // Set up the card field 600ms after the user stops typing
   clearTimeout(_previewTimer);
   _previewTimer = setTimeout(function() {
     if (!document.getElementById(containerId)) return;
     if (!cardLive) { scInit(scId, item); if (_SE[scId]) _SE[scId].item = item; }
-    renderPPButtons(containerId, item, receipt => afterPreviewPaid(sourceType, receipt));
   }, 600);
 }
 
@@ -4226,7 +4214,7 @@ else boot();
     <p class="pol-date">Can't find an answer? Email <a href="mailto:support@galaxyvy.com">support@galaxyvy.com</a> — we reply within 1–2 business days.</p>
 
     <h2>Getting paid</h2>
-    <details><summary>How much does GalaxyVy cost?</summary><p>Joining is free and there are no monthly fees. When you get paid, GalaxyVy keeps <span class="fee-pct">19%</span> of each payment (including any shipping) and you keep the rest. Card and PayPal processing are included.</p></details>
+    <details><summary>How much does GalaxyVy cost?</summary><p>Joining is free and there are no monthly fees. When you get paid, GalaxyVy keeps <span class="fee-pct">19%</span> of each payment (including any shipping) and you keep the rest. Card processing is included.</p></details>
     <details><summary>Why can't I withdraw a payment straight away?</summary><p>New payments are held for 7 days (14 days for accounts younger than 30 days) before you can withdraw them. Buyers can dispute card payments, so the hold makes sure refunds and chargebacks can be covered. Your dashboard shows how much is on hold and when it becomes available.</p></details>
     <details><summary>Can I get paid automatically?</summary><p>Yes, if you live in the US, UK, Canada, the EU/EEA or Switzerland. On the Withdraw page tap <b>Set up automatic payouts</b> and connect a free Stripe account (your ID and bank details). After that, money that has passed the payment hold is sent to your Stripe account automatically, and Stripe pays it into your bank. Sellers in other countries withdraw by bank transfer.</p></details>
     <details><summary>Why do I need to verify my identity?</summary><p>Before your first withdrawal we ask for a photo of your passport, national ID card or driving licence and a quick selfie. It takes about 2 minutes, you only do it once, and it protects you and your buyers from fraud. Verification is done by Stripe — GalaxyVy never sees or stores your documents, only whether the check passed.</p></details>
@@ -4243,7 +4231,7 @@ else boot();
     <details><summary>How do I get my own profile link?</summary><p>Tap <b>Edit Profile</b> and choose a profile link, like galaxyvy.com/yourname. Share it anywhere — it shows all your collections in one place.</p></details>
 
     <h2>Buyers</h2>
-    <details><summary>Is it safe to pay?</summary><p>Payments are processed by Stripe and PayPal. Card details go straight to Stripe and never touch GalaxyVy's servers.</p></details>
+    <details><summary>Is it safe to pay?</summary><p>Payments are processed by Stripe. Card details go straight to Stripe and never touch GalaxyVy's servers.</p></details>
     <details><summary>I paid but need help with my order</summary><p>Contact the seller first — their name is on the payment page and your receipt. If you can't reach them, email support@galaxyvy.com with your receipt reference.</p></details>
     <details><summary>How do refunds work?</summary><p>Refunds are arranged with the seller. If a payment is refunded or charged back, the money is taken back from the seller's balance (and from any referral earnings on that sale).</p></details>
 
@@ -4278,10 +4266,10 @@ else boot();
     </ul>
 
     <h2>3. Sharing Your Information</h2>
-    <p>We do not sell your personal data. We share information only with trusted service providers — PayPal and Stripe for payment processing and Cloudflare for hosting and secure data storage — under strict confidentiality agreements. We may also disclose information when required by law or to protect the rights and safety of our users.</p>
+    <p>We do not sell your personal data. We share information only with trusted service providers — Stripe for payment processing and Cloudflare for hosting and secure data storage — under strict confidentiality agreements. We may also disclose information when required by law or to protect the rights and safety of our users.</p>
 
     <h2>4. Payment Data</h2>
-    <p>All payment processing is handled by PayPal and Stripe. GalaxyVy never sees or stores card numbers or full payment credentials. Their own privacy policies govern the data collected at the point of payment: <strong>paypal.com/privacy</strong> and <strong>stripe.com/privacy</strong>. We keep a record of each payment (amount, date, payer name and email) to show receipts and pay out merchants.</p>
+    <p>All payment processing is handled by Stripe. GalaxyVy never sees or stores card numbers or full payment credentials. Their own privacy policies govern the data collected at the point of payment: <strong>stripe.com/privacy</strong>. We keep a record of each payment (amount, date, payer name and email) to show receipts and pay out merchants.</p>
 
     <h2>5. Cookies & Tracking</h2>
     <p>We use essential session cookies for authentication and to keep you logged in. We do not use third-party advertising cookies or tracking pixels. You may disable cookies in your browser settings, but some features may not function correctly.</p>
@@ -4344,7 +4332,7 @@ else boot();
     <p>GalaxyVy may only be used for lawful purposes and in accordance with these terms. You agree not to use the platform to process payments for illegal goods or services, to commit fraud, to launder money, to send spam, or to violate any applicable local, national, or international law or regulation.</p>
 
     <h2>5. Payments & Fees</h2>
-    <p>Payment processing is provided by PayPal and Stripe and is subject to their terms, conditions, and fees. A platform fee of <span class="fee-pct">19%</span> applies to each transaction processed through GalaxyVy. This fee is deducted automatically from the gross payment amount before crediting your balance. Withdrawal minimums and processing times apply as displayed in the platform.</p>
+    <p>Payment processing is provided by Stripe and is subject to their terms, conditions, and fees. A platform fee of <span class="fee-pct">19%</span> applies to each transaction processed through GalaxyVy. This fee is deducted automatically from the gross payment amount before crediting your balance. Withdrawal minimums and processing times apply as displayed in the platform.</p>
 
     <h2>6. Referral Programme</h2>
     <p>GalaxyVy operates a referral programme that pays a 1% commission on the gross value of payments collected by users you refer. Commissions are credited to your GalaxyVy balance automatically. GalaxyVy reserves the right to modify, suspend, or discontinue the referral programme at any time with reasonable notice. Abuse of the referral system — including creating fake accounts or self-referrals — will result in immediate account suspension and forfeiture of all commissions.</p>
@@ -4977,7 +4965,7 @@ function downloadQR() {
     <div class="receipt-body">
       <div class="receipt-row"><span class="receipt-row-l">Amount Paid</span><span class="receipt-row-v receipt-amount" id="receipt-amt">—</span></div>
       <div class="receipt-row"><span class="receipt-row-l">Description</span><span class="receipt-row-v" id="receipt-name">—</span></div>
-      <div class="receipt-row"><span class="receipt-row-l">Payment Method</span><span class="receipt-row-v" id="receipt-method">PayPal</span></div>
+      <div class="receipt-row"><span class="receipt-row-l">Payment Method</span><span class="receipt-row-v" id="receipt-method">Card</span></div>
       <div class="receipt-row"><span class="receipt-row-l">Date</span><span class="receipt-row-v" id="receipt-date">—</span></div>
       <div class="receipt-row"><span class="receipt-row-l">Reference</span><span class="receipt-row-v" id="receipt-ref" style="font-size:.65rem;font-family:monospace">—</span></div>
     </div>
@@ -4995,7 +4983,7 @@ function downloadQR() {
 function showReceipt(r) {
   document.getElementById('receipt-amt').textContent = fmtAmt(r.amount, r.currency);
   document.getElementById('receipt-name').textContent = (r.description || '—') + (r.pending ? ' — first payment processing' : '');
-  document.getElementById('receipt-method').textContent = r.method || 'PayPal';
+  document.getElementById('receipt-method').textContent = r.method || 'Card';
   document.getElementById('receipt-desc').textContent = 'Payment to ' + (r.business || 'GalaxyVy');
   document.getElementById('receipt-date').textContent = new Date(r.created_at || Date.now()).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
   document.getElementById('receipt-ref').textContent = r.id || '—';

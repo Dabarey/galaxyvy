@@ -3095,7 +3095,7 @@ var PAGE_PATH = /^\/[A-Za-z0-9_]{3,30}\/?$/;
 var profileUrl = (b, p) => p.username ? `${b}/${p.username}` : `${b}/?u=${p.ref_code}`;
 var HOME = {
   title: "GalaxyVy \u2014 Payment Links for Creators",
-  description: "Create a payment link in minutes and get paid by card or PayPal. Collections, subscriptions, pay links and a 1% referral programme. Free to join, no monthly fees."
+  description: "Create a payment link in minutes and get paid by card. Collections, subscriptions, pay links and a 1% referral programme. Free to join, no monthly fees."
 };
 async function metaFor(env, url) {
   const b = base(env, url);
@@ -3134,7 +3134,7 @@ async function metaFor(env, url) {
         const img = mediaUrl(i.image_key);
         return {
           title: `${clip(i.name, 70)} \u2014 ${amount}${per} | ${clip(seller, 40)}`,
-          description: clip(`${i.description || i.note || ""}${i.description || i.note ? " \u2014 " : ""}Pay ${seller} ${amount}${per}${ship} securely by card or PayPal on GalaxyVy.`, 200),
+          description: clip(`${i.description || i.note || ""}${i.description || i.note ? " \u2014 " : ""}Pay ${seller} ${amount}${per}${ship} securely by card on GalaxyVy.`, 200),
           image: img ? b + img : b + "/og.png",
           bigImage: !!img,
           url: `${b}/?pay=${type}:${i.id}`,
@@ -3160,7 +3160,7 @@ async function metaFor(env, url) {
       const img = mediaUrl(p.avatar_key);
       return {
         title: `${clip(name, 60)} | GalaxyVy`,
-        description: clip(p.bio ? `${p.bio} \u2014 Shop and pay ${name} on GalaxyVy.` : `Shop and pay ${name} by card or PayPal on GalaxyVy.`, 200),
+        description: clip(p.bio ? `${p.bio} \u2014 Shop and pay ${name} on GalaxyVy.` : `Shop and pay ${name} by card on GalaxyVy.`, 200),
         image: img ? b + img : b + "/og.png",
         bigImage: false,
         url: profileUrl(b, p),
@@ -3357,6 +3357,8 @@ async function route(request, env, ctx) {
   if ((m === "GET" || m === "HEAD") && /^\/api\/posts\/[A-Za-z0-9-]{1,64}\/photo$/.test(p)) return postPhoto(env, request, p.split("/")[3]);
   if ((m === "GET" || m === "HEAD") && p.startsWith("/api/posts/preview/")) return previewPhoto(env, request, p.slice("/api/posts/preview/".length));
   if ((m === "GET" || m === "HEAD") && p.startsWith("/api/download/")) return download(env, request, p.slice("/api/download/".length));
+  // PayPal checkout is switched off: cards (Stripe) only. PayPal webhooks above still settle anything already in flight.
+  if (p.startsWith("/api/pay/paypal/")) return json({ error: "PayPal is no longer available. Please pay by card.", code: "paypal_off" }, 410);
   if (m !== "GET" && m !== "HEAD") checkCsrf(request, env);
   switch (`${m} ${p}`) {
     case "GET /api/config":
