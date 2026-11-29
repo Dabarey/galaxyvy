@@ -3015,8 +3015,8 @@ function renderConnectRequired(u, c, box) {
         '<div style="font-size:.78rem;margin-top:.3rem;line-height:1.5">Check the email we sent for the reason. You can still post, follow and buy. Questions? Write to support@galaxyvy.com.</div></div>';
       return;
     }
-    box.innerHTML = '<div class="gbox" style="margin-bottom:.8rem;display:block"><b>🏦 Bank transfer payouts · ' + esc(cn) + '</b>' +
-      '<div style="font-size:.78rem;margin-top:.3rem;line-height:1.5">Stripe can’t pay out to your country yet, so your sales collect here. After the payment hold, withdraw by bank transfer below (minimum ' + fmtAmt(minWd('bank', 'USD'), 'USD') + '). Verify your identity before your first withdrawal.</div></div>';
+    box.innerHTML = '<div class="gbox" style="margin-bottom:.8rem;display:block"><b>✅ You’re approved — you can collect sales</b>' +
+      '<div style="font-size:.78rem;margin-top:.3rem;line-height:1.5">Your links take payments now. Your earnings collect here; after the payment hold, withdraw them by bank transfer below (minimum ' + fmtAmt(minWd('bank', 'USD'), 'USD') + '). Verify your identity before your first withdrawal.</div></div>';
     return;
   }
   if (a && a.ready) {
@@ -3035,7 +3035,7 @@ function renderConnectRequired(u, c, box) {
   box.innerHTML = '<div class="fs" style="margin-bottom:.8rem"><h3 style="margin-bottom:.35rem">💳 Set up payouts to start selling</h3>' +
     '<div style="font-size:.78rem;color:var(--ink2);line-height:1.5;margin-bottom:.7rem">To take payments, connect a free Stripe account (about 5 minutes: your ID and bank details). Buyers’ payments then go straight to you, minus the platform fee, and Stripe pays your bank automatically.</div>' +
     '<div class="fg" style="max-width:280px"><label>Where do you live?</label><select id="cn-country" onchange="cnCountry()"><option value="">Choose your country…</option>' + opts + '<option value="OTHER">My country isn’t listed</option></select></div>' +
-    '<div class="ibox" id="cn-other" style="display:none;margin-bottom:.6rem;flex-direction:column;align-items:stretch">🌍 <span>Stripe can’t pay out to your country yet. You can ask us to let you sell with bank transfer payouts: your sales collect on GalaxyVy and you withdraw them by bank transfer from this page (after the payment hold, minimum ' + fmtAmt(minWd('bank', 'USD'), 'USD') + '). Our team reviews each request.</span>' +
+    '<div class="ibox" id="cn-other" style="display:none;margin-bottom:.6rem;flex-direction:column;align-items:stretch">🌍 <span>Ask us to let you sell with bank transfer payouts: your sales collect on GalaxyVy and you withdraw them by bank transfer from this page (after the payment hold, minimum ' + fmtAmt(minWd('bank', 'USD'), 'USD') + '). Our team reviews each request.</span>' +
       '<div class="fg" style="max-width:280px;margin-top:.6rem"><label>Your country</label><select id="cn-manual-c"><option value="">Choose…</option>' + manualCountryOpts(c.countries) + '</select></div>' +
       '<div class="fg"><label>What will you sell? (optional)</label><textarea id="cn-manual-note" maxlength="500" rows="2" placeholder="e.g. handmade jewellery, digital art, fan subscription"></textarea></div>' +
       '<button class="ba" id="cn-manual-btn" onclick="useManualPayouts()">Send request</button></div>' +

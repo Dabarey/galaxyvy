@@ -1899,7 +1899,7 @@ async function connectStart(env, request) {
   let acct = u.stripe_account_id;
   if (!acct) {
     const country = String(b.country || "").toUpperCase();
-    if (!CONNECT_COUNTRIES[country]) throw bad(connectOn(env) ? "Stripe can't pay out to that country. Choose “My country isn't listed” to get paid by bank transfer instead." : "Automatic payouts aren't available in that country. Use bank transfer below.", "country_unsupported");
+    if (!CONNECT_COUNTRIES[country]) throw bad(connectOn(env) ? "For that country, choose “My country isn't listed” to get paid by bank transfer instead." : "Automatic payouts aren't available in that country. Use bank transfer below.", "country_unsupported");
     const r = await stripe(env, "/v1/accounts", {
       method: "POST",
       idempotencyKey: `connect-${u.id}-${country}`,
