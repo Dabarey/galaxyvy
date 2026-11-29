@@ -56,7 +56,7 @@
     "NEW_ACCOUNT_HOLD_DAYS": "14",
     "NEW_ACCOUNT_DAYS": "30",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGSoLdQnMghQQryJ",
-    // Identity check before the first withdrawal. "0" = off until Stripe Identity is activated on the Stripe account; then set to "1".
-    "KYC_REQUIRED": "0"
+    // Identity check (Stripe Identity) before the first withdrawal. "0" turns it off.
+    "KYC_REQUIRED": "1"
   }
 }
