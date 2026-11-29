@@ -1831,7 +1831,7 @@ async function ownedKey(env, userId, key, kind, re = MEDIA_KEY_RE) {
 var postImage = (i) => i.image_key && POST_KEY_RE.test(i.image_key) ? `/api/posts/${i.id}/photo` : mediaUrl(i.image_key);
 var FAN_SQL = `SELECT DISTINCT s.owner_id FROM subscriptions s
   WHERE s.owner_id IN (SELECT value FROM json_each(?1))
-    AND EXISTS (SELECT 1 FROM items pi WHERE pi.id = s.item_id AND pi.is_private = 0)
+    AND EXISTS (SELECT 1 FROM items pi WHERE pi.id = s.item_id AND pi.profile_plan = 1)
     AND (s.payer_user_id = ?2 OR (?3 = 1 AND s.payer_email = ?4 COLLATE NOCASE))
     AND (s.status IN ('active','past_due') OR (s.status = 'cancelled' AND EXISTS (
       SELECT 1 FROM transactions t WHERE t.subscription_id = s.id AND t.status = 'succeeded'
@@ -1869,7 +1869,7 @@ async function canSeeItem(env, viewer, item) {
 // The seller's plans, for the "Subscribe to see" buttons
 async function plansOf(env, ownerId) {
   const { results } = await env.DB.prepare(
-    "SELECT * FROM items WHERE user_id = ? AND type = 'sub' AND deleted_at IS NULL AND hidden = 0 AND is_private = 0 ORDER BY profile_plan DESC, amount_minor ASC LIMIT 10"
+    "SELECT * FROM items WHERE user_id = ? AND type = 'sub' AND profile_plan = 1 AND deleted_at IS NULL AND hidden = 0 ORDER BY created_at DESC LIMIT 1"
   ).bind(ownerId).all();
   return results.map((i) => ({ id: i.id, name: i.name, description: i.description, amount: toMajor(i.amount_minor, i.currency), currency: i.currency, cycle: i.cycle, profile_plan: !!i.profile_plan }));
 }
@@ -2413,7 +2413,7 @@ async function createPost(env, userId, b) {
   const fans_only = !!b.fans_only;
   const [count, plans, posts] = await env.DB.batch([
     env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ? AND deleted_at IS NULL").bind(userId),
-    env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ? AND type = 'sub' AND deleted_at IS NULL AND hidden = 0 AND is_private = 0").bind(userId),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ? AND type = 'sub' AND profile_plan = 1 AND deleted_at IS NULL AND hidden = 0").bind(userId),
     env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ? AND is_post = 1 AND deleted_at IS NULL").bind(userId)
   ]);
   if (count.results[0].n >= MAX_ITEMS_PER_USER) throw bad("You have reached the item limit. Delete some old items first.");
@@ -2565,8 +2565,8 @@ var ownerView = (r) => ({
 });
 var OWNER_COLS = `o.business_name AS owner_business, o.full_name AS owner_name, o.avatar AS owner_avatar,
   o.avatar_key AS owner_avatar_key, o.ref_code AS owner_ref, o.username AS owner_username,
-  (SELECT COUNT(*) FROM items WHERE user_id = o.id AND type = 'sub' AND deleted_at IS NULL AND hidden = 0 AND is_private = 0) AS owner_plans,
-  (SELECT id FROM items WHERE user_id = o.id AND type = 'sub' AND deleted_at IS NULL AND hidden = 0 AND is_private = 0 ORDER BY profile_plan DESC, amount_minor LIMIT 1) AS owner_plan`;
+  (SELECT COUNT(*) FROM items WHERE user_id = o.id AND type = 'sub' AND profile_plan = 1 AND deleted_at IS NULL AND hidden = 0) AS owner_plans,
+  (SELECT id FROM items WHERE user_id = o.id AND type = 'sub' AND profile_plan = 1 AND deleted_at IS NULL AND hidden = 0 ORDER BY profile_plan DESC, amount_minor LIMIT 1) AS owner_plan`;
 var postView = (r) => ({ ...itemView(r), source: void 0, note: void 0, owner: ownerView(r) });
 var PAGE = 20;
 async function feed(env, request) {

@@ -1871,7 +1871,7 @@ async function loadUserData() {
   _subCount = {};
   (d.subscriptions || []).forEach(x => { if (x.status === 'active' || x.status === 'past_due') _subCount[x.item_id] = (_subCount[x.item_id] || 0) + 1; });
   renderCols(cols, d.transactions);
-  renderSubs(subs.filter(i => !i.hidden));
+  renderSubs(subs.filter(i => i.profile_plan && !i.hidden));
   renderLnks(lnks);
   renderTxns(d.transactions);
   renderWdPanel(d.withdrawals, d.balances, d.held, d.next_release, d.hold_days);
@@ -2524,7 +2524,7 @@ function renderSubs(subs) {
   (_dash?.subscriptions || []).forEach(x => { if (x.status === 'active' || x.status === 'past_due') _subCount[x.item_id] = (_subCount[x.item_id] || 0) + 1; });
   const g2 = g('subs-g');
   if (!g2) return;
-  if (!subs.length) { g2.innerHTML = empt('🔄', 'No subscriptions yet. Set your profile subscription in Edit Profile, or make a recurring pay link.'); return; }
+  if (!subs.length) { g2.innerHTML = empt('🔄', 'No profile subscription yet. Set its price in Edit Profile → Subscription.'); return; }
   g2.innerHTML = subs.map(s => {
     const cy = esc(s.cycle || 'MONTHLY');
     return `<div class="cc"><div class="cct pu"></div>
