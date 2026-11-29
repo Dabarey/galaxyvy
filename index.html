@@ -3000,6 +3000,12 @@ function renderSellBanner(u) {
 }
 function renderConnectRequired(u, c, box) {
   const a = c.account;
+  if (c.manual) {
+    const cn = (g('wd-cnt')?.querySelector('option[value="' + c.manual.country + '"]')?.textContent) || c.manual.country;
+    box.innerHTML = '<div class="gbox" style="margin-bottom:.8rem;display:block"><b>🏦 Bank transfer payouts · ' + esc(cn) + '</b>' +
+      '<div style="font-size:.78rem;margin-top:.3rem;line-height:1.5">Stripe can’t pay out to your country yet, so your sales collect here. After the payment hold, withdraw by bank transfer below (minimum ' + fmtAmt(minWd('bank', 'USD'), 'USD') + '). Verify your identity before your first withdrawal.</div></div>';
+    return;
+  }
   if (a && a.ready) {
     box.innerHTML = '<div class="gbox" style="margin-bottom:.8rem;display:block"><b>✅ You’re set up to get paid</b>' +
       '<div style="font-size:.78rem;margin-top:.3rem;line-height:1.5">Card payments go straight to your Stripe account after the platform fee, and Stripe pays them into your bank on its schedule. Refunds and payout history are in your Stripe dashboard.</div>' +
@@ -3016,9 +3022,24 @@ function renderConnectRequired(u, c, box) {
   box.innerHTML = '<div class="fs" style="margin-bottom:.8rem"><h3 style="margin-bottom:.35rem">💳 Set up payouts to start selling</h3>' +
     '<div style="font-size:.78rem;color:var(--ink2);line-height:1.5;margin-bottom:.7rem">To take payments, connect a free Stripe account (about 5 minutes: your ID and bank details). Buyers’ payments then go straight to you, minus the platform fee, and Stripe pays your bank automatically.</div>' +
     '<div class="fg" style="max-width:280px"><label>Where do you live?</label><select id="cn-country" onchange="cnCountry()"><option value="">Choose your country…</option>' + opts + '<option value="OTHER">My country isn’t listed</option></select></div>' +
-    '<div class="ibox" id="cn-other" style="display:none;margin-bottom:.6rem">🌍 <span>Selling isn’t available in your country yet — Stripe doesn’t support payouts there. You can still post, follow creators and buy. We’ll let you know when it opens up.</span></div>' +
+    '<div class="ibox" id="cn-other" style="display:none;margin-bottom:.6rem;flex-direction:column;align-items:stretch">🌍 <span>Stripe can’t pay out to your country yet. You can still sell: your sales collect on GalaxyVy and you withdraw them by bank transfer from this page (after the payment hold, minimum ' + fmtAmt(minWd('bank', 'USD'), 'USD') + ').</span>' +
+      '<div class="fg" style="max-width:280px;margin-top:.6rem"><label>Your country</label><select id="cn-manual-c"><option value="">Choose…</option>' + manualCountryOpts(c.countries) + '</select></div>' +
+      '<button class="ba" id="cn-manual-btn" onclick="useManualPayouts()">Use bank transfer payouts</button></div>' +
     '<button class="ba" id="cn-btn" onclick="startConnect()"' + (u.email_verified ? '' : ' disabled') + '>Set up payouts</button>' +
     (u.email_verified ? '' : '<div style="font-size:.75rem;color:var(--ink3);margin-top:.4rem">Confirm your email address first.</div>') + '</div>';
+}
+function manualCountryOpts(connectCountries) {
+  return [...(g('wd-cnt')?.querySelectorAll('option[value]') || [])]
+    .filter(o => /^[A-Z]{2}$/.test(o.value) && o.value !== 'EU' && !connectCountries[o.value])
+    .sort((x, y) => x.textContent.localeCompare(y.textContent))
+    .map(o => '<option value="' + o.value + '">' + esc(o.textContent) + '</option>').join('');
+}
+async function useManualPayouts() {
+  const c = g('cn-manual-c')?.value;
+  if (!c) { toast('Choose your country', 'er'); return; }
+  const b = g('cn-manual-btn'); if (b) b.disabled = true;
+  try { await api('POST', '/api/connect/manual', { country: c }); toast('Done — you can sell now ✓', 'ok'); await refreshConnect(false); }
+  catch (e) { toast(e.message, 'er'); if (b) b.disabled = false; }
 }
 function cnCountry() {
   const other = g('cn-country')?.value === 'OTHER';

@@ -1788,16 +1788,33 @@ var connectOn = (env) => env.CONNECT_ENABLED === "1";
 async function sellerDest(env, ownerId) {
   if (!connectOn(env)) return null;
   let u = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(ownerId).first();
+  // Countries Stripe can't pay out to: the sale is collected by GalaxyVy and paid out by bank transfer
+  if (u && u.payout_mode === "manual" && !u.stripe_account_id) return null;
   if (u && u.stripe_account_id && !u.stripe_payouts_ready) u = await syncConnect(env, u);
   if (!u || !u.stripe_account_id || !u.stripe_payouts_ready) throw bad("This seller can't take card payments yet. They need to finish setting up payouts.", "seller_not_ready");
   return u.stripe_account_id;
 }
-var canSell = (env, u) => !connectOn(env) || !!(u && u.stripe_account_id && u.stripe_payouts_ready);
+var canSell = (env, u) => !connectOn(env) || !!(u && ((u.stripe_account_id && u.stripe_payouts_ready) || (u.payout_mode === "manual" && !u.stripe_account_id)));
+// "My country isn't listed": sell anyway, get paid by bank transfer from the Withdraw page
+async function connectManual(env, request) {
+  const u = await requireUser(env, request);
+  if (!connectOn(env)) throw bad("Not needed right now");
+  if (!u.email_verified) throw forbidden("Confirm your email address first. Check your inbox for the link.");
+  if (u.stripe_account_id) throw bad("You've already started Stripe setup. Finish it there instead.", "has_stripe");
+  const b = await readJson(request);
+  const country = String(b.country || "").toUpperCase();
+  if (!/^[A-Z]{2}$/.test(country)) throw bad("Choose your country");
+  if (CONNECT_COUNTRIES[country]) throw bad("Stripe supports your country, so please set up payouts with Stripe.", "use_stripe");
+  await env.DB.prepare("UPDATE users SET payout_mode = 'manual', payout_country = ? WHERE id = ?").bind(country, u.id).run();
+  await audit(env, u.id, "payout_manual", u.id, { country });
+  return json({ ok: true });
+}
 var minAutoPayout = (env, currency) => toMinor(parseFloat(env.MIN_AUTO_PAYOUT || "10") * (isZeroDecimal(currency) ? 100 : 1), currency);
 var connectView = (env, u) => ({
   enabled: connectOn(env),
   required: connectOn(env),
   can_sell: canSell(env, u),
+  manual: u.payout_mode === "manual" && !u.stripe_account_id ? { country: u.payout_country } : null,
   countries: CONNECT_COUNTRIES,
   account: u.stripe_account_id ? {
     country: u.stripe_account_country,
@@ -1836,7 +1853,7 @@ async function connectStart(env, request) {
   let acct = u.stripe_account_id;
   if (!acct) {
     const country = String(b.country || "").toUpperCase();
-    if (!CONNECT_COUNTRIES[country]) throw bad(connectOn(env) ? "Selling isn't available in your country yet. You can still post, follow and buy." : "Automatic payouts aren't available in that country. Use bank transfer below.", "country_unsupported");
+    if (!CONNECT_COUNTRIES[country]) throw bad(connectOn(env) ? "Stripe can't pay out to that country. Choose “My country isn't listed” to get paid by bank transfer instead." : "Automatic payouts aren't available in that country. Use bank transfer below.", "country_unsupported");
     const r = await stripe(env, "/v1/accounts", {
       method: "POST",
       idempotencyKey: `connect-${u.id}-${country}`,
@@ -2402,7 +2419,7 @@ async function suggested(env, request) {
 }
 async function publicItem(env, request, id) {
   const i = await env.DB.prepare(
-    `SELECT i.*, u.business_name, u.full_name, u.avatar, u.avatar_key, u.ref_code, u.username, u.stripe_account_id AS seller_acct, u.stripe_payouts_ready AS seller_ready FROM items i JOIN users u ON u.id = i.user_id
+    `SELECT i.*, u.business_name, u.full_name, u.avatar, u.avatar_key, u.ref_code, u.username, u.stripe_account_id AS seller_acct, u.stripe_payouts_ready AS seller_ready, u.payout_mode AS seller_mode FROM items i JOIN users u ON u.id = i.user_id
      WHERE i.id = ? AND i.deleted_at IS NULL AND u.suspended = 0 AND u.deleted_at IS NULL`
   ).bind(String(id).slice(0, 64)).first();
   if (!i) throw notFound("This link may have been removed.");
@@ -2432,7 +2449,7 @@ async function publicItem(env, request, id) {
       is_me: viewer?.id === i.user_id,
       can_pay: canSell(env, connectOn(env) && i.seller_acct && !i.seller_ready
         ? await syncConnect(env, await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(i.user_id).first())
-        : { stripe_account_id: i.seller_acct, stripe_payouts_ready: i.seller_ready }),
+        : { stripe_account_id: i.seller_acct, stripe_payouts_ready: i.seller_ready, payout_mode: i.seller_mode }),
       plans: sellerPlans.length,
       plan_id: sellerPlans[0]?.id || null,
       is_subscriber: isFan
@@ -3183,6 +3200,8 @@ async function route(request, env, ctx) {
       return usernameAvailable(env, request);
     case "GET /api/connect":
       return connectStatus(env, request);
+    case "POST /api/connect/manual":
+      return connectManual(env, request);
     case "POST /api/connect/start":
       return connectStart(env, request);
     case "POST /api/connect/dashboard":
