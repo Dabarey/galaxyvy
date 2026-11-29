@@ -380,7 +380,9 @@ function selfView(env, u) {
     is_admin: isAdmin(env, u),
     has_password: !!u.password_hash,
     has_google: !!u.google_sub,
-    notify_sales: u.notify_sales == null ? true : !!u.notify_sales
+    notify_sales: u.notify_sales == null ? true : !!u.notify_sales,
+    kyc: kycView(u),
+    kyc_required: kycRequired(env)
   };
 }
 async function createSession(env, userId) {
@@ -1896,6 +1898,101 @@ async function sendPhoto(env, request, key, priv) {
   return new Response(request.method === "HEAD" ? null : obj.body, { headers });
 }
 
+// src/kyc.js
+// Identity verification with Stripe Identity (ID document + live selfie), required before the first withdrawal.
+// Stripe keeps the documents; VyCheckout stores only the result. Set KYC_REQUIRED = "0" to switch the requirement off.
+var kycRequired = (env) => env.KYC_REQUIRED !== "0";
+var kycView = (u) => ({ status: u.kyc_status || "none", verified_at: u.kyc_verified_at || null, error: u.kyc_error || null });
+var KYC_ERRORS = {
+  consent_declined: "You declined the verification.",
+  under_supported_age: "You must be an adult to withdraw.",
+  country_not_supported: "Documents from this country can't be checked automatically. Contact support.",
+  document_expired: "The document has expired. Use a valid one.",
+  document_unverified_other: "The document couldn't be verified. Try again with a clear photo.",
+  document_type_not_supported: "That type of document isn't accepted. Use a passport, ID card or driving licence.",
+  selfie_document_missing_photo: "The document has no photo of you. Use one with your photo.",
+  selfie_face_mismatch: "The selfie didn't match the photo on the document.",
+  selfie_unverified_other: "The selfie couldn't be verified. Try again in good light.",
+  selfie_manipulated: "The selfie couldn't be verified. Try again."
+};
+async function applyKyc(env, userId, vs) {
+  if (!userId || !vs || !vs.id) return;
+  let status = null, err = null;
+  if (vs.status === "verified") status = "verified";
+  else if (vs.status === "processing") status = "processing";
+  else if (vs.status === "requires_input") {
+    const code = vs.last_error?.code;
+    status = code ? "failed" : "pending";
+    err = code ? KYC_ERRORS[code] || vs.last_error?.reason || "Verification didn't pass. Please try again." : null;
+  } else if (vs.status === "canceled") { status = "failed"; err = "Verification was cancelled. Please start again."; }
+  if (!status) return;
+  // Never downgrade a verified account; ignore events for an older session
+  await env.DB.prepare(
+    `UPDATE users SET kyc_status = ?1, kyc_error = ?2,
+       kyc_verified_at = CASE WHEN ?1 = 'verified' THEN COALESCE(kyc_verified_at, ?3) ELSE kyc_verified_at END
+     WHERE id = ?4 AND COALESCE(kyc_status, '') != 'verified' AND (kyc_session_id = ?5 OR ?1 = 'verified')`
+  ).bind(status, err, nowIso(), userId, vs.id).run();
+}
+async function kycStart(env, request) {
+  const u = await requireUser(env, request);
+  if (u.kyc_status === "verified") return json({ kyc: kycView(u) });
+  if (!u.email_verified) throw forbidden("Confirm your email address first. Check your inbox for the link.");
+  await rateLimit(env, `kyc:${u.id}`, 6, 864e5);
+  if (u.kyc_session_id && u.kyc_status !== "failed") {
+    const old = await stripe(env, `/v1/identity/verification_sessions/${u.kyc_session_id}`);
+    if (old.ok && old.data.status === "processing") { await applyKyc(env, u.id, old.data); return json({ kyc: { status: "processing" } }); }
+    if (old.ok && old.data.status === "verified") { await applyKyc(env, u.id, old.data); return json({ kyc: { status: "verified" } }); }
+    if (old.ok && old.data.status === "requires_input") await stripe(env, `/v1/identity/verification_sessions/${u.kyc_session_id}/cancel`, { method: "POST" }).catch(() => null);
+  }
+  const r = await stripe(env, "/v1/identity/verification_sessions", {
+    method: "POST",
+    form: {
+      type: "document",
+      "options[document][require_matching_selfie]": "true",
+      "options[document][require_live_capture]": "true",
+      "options[document][allowed_types][0]": "passport",
+      "options[document][allowed_types][1]": "id_card",
+      "options[document][allowed_types][2]": "driving_license",
+      "metadata[user_id]": u.id,
+      return_url: `${appUrl(env, request)}/?kyc=done`
+    }
+  });
+  if (!r.ok || !r.data?.url) {
+    console.error("stripe identity", r.status, JSON.stringify(r.data?.error || r.data));
+    throw new HttpError(503, "Identity verification isn't available right now. Please try again later or contact support.", "kyc_unavailable");
+  }
+  await env.DB.prepare("UPDATE users SET kyc_session_id = ?, kyc_status = 'pending', kyc_error = NULL WHERE id = ?").bind(r.data.id, u.id).run();
+  return json({ url: r.data.url });
+}
+// GET /api/kyc — current status; asks Stripe directly so it works even before the webhook arrives
+async function kycStatus(env, request) {
+  const u = await requireUser(env, request);
+  if (u.kyc_session_id && u.kyc_status !== "verified") {
+    const r = await stripe(env, `/v1/identity/verification_sessions/${u.kyc_session_id}`).catch(() => null);
+    if (r?.ok) await applyKyc(env, u.id, r.data);
+  }
+  const fresh = await env.DB.prepare("SELECT kyc_status, kyc_verified_at, kyc_error FROM users WHERE id = ?").bind(u.id).first();
+  return json({ kyc: kycView(fresh), required: kycRequired(env) });
+}
+async function stripeKycEvent(env, event) {
+  if (!String(event?.type || "").startsWith("identity.verification_session.")) return false;
+  const vs = event.data?.object;
+  await applyKyc(env, vs?.metadata?.user_id, vs);
+  return true;
+}
+async function adminSetKyc(env, request, id) {
+  const admin = await requireAdmin(env, request);
+  const b = await readJson(request);
+  const verified = !!b.verified;
+  const r = await env.DB.prepare(
+    verified ? "UPDATE users SET kyc_status = 'verified', kyc_verified_at = ?, kyc_error = NULL WHERE id = ? AND deleted_at IS NULL"
+             : "UPDATE users SET kyc_status = NULL, kyc_verified_at = NULL, kyc_error = NULL, kyc_session_id = NULL WHERE id = ? AND deleted_at IS NULL"
+  ).bind(...verified ? [nowIso(), id] : [id]).run();
+  if (!r.meta.changes) throw notFound("User not found");
+  await audit(env, admin.id, verified ? "kyc_manual_verify" : "kyc_reset", id, {});
+  return json({ ok: true });
+}
+
 // src/app.js
 var CYCLES2 = ["WEEKLY", "MONTHLY", "QUARTERLY", "ANNUALLY"];
 var MAX_ITEMS_PER_USER = 1e3;
@@ -2162,6 +2259,7 @@ var BANK_FIELDS = ["holder", "routing", "account", "type", "sort", "iban", "bic"
 async function requestWithdrawal(env, request, ctx) {
   const u = await requireUser(env, request);
   if (!u.email_verified) throw forbidden("Confirm your email address before withdrawing. Check your inbox for the link.");
+  if (kycRequired(env) && u.kyc_status !== "verified") throw new HttpError(403, "Verify your identity before your first withdrawal. Tap “Verify identity” on the Withdraw page.", "kyc_required");
   await rateLimit(env, `wd:${u.id}`, 5, 36e5);
   const b = await readJson(request);
   const currency = cleanCurrency(b.currency);
@@ -2661,7 +2759,7 @@ Note: ${note}` : ""}`
 async function listUsers(env, request) {
   await requireAdmin(env, request);
   const [users, bals, held] = await env.DB.batch([
-    env.DB.prepare("SELECT id, email, email_verified, full_name, business_name, ref_code, referrer_id, is_admin, suspended, hold_days, created_at FROM users WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT 1000"),
+    env.DB.prepare("SELECT id, email, email_verified, full_name, business_name, ref_code, referrer_id, is_admin, suspended, hold_days, created_at, kyc_status, kyc_verified_at, kyc_error FROM users WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT 1000"),
     env.DB.prepare(`SELECT user_id, currency, SUM(amt) AS total FROM (
         SELECT user_id, currency, amount_minor AS amt FROM ledger WHERE available_at IS NULL OR available_at <= ?1
         UNION ALL SELECT user_id, currency, -amount_minor FROM withdrawals WHERE status != 'rejected'
@@ -2892,7 +2990,7 @@ async function metaFor(env, url) {
     }
     return { ...HOME, title: "Profile not found | VyCheckout", image: b + "/og.png", url: b + "/", noindex: true };
   }
-  const priv = ["reset", "verify", "cancel_sub", "ref"].some((k) => url.searchParams.has(k));
+  const priv = ["reset", "verify", "cancel_sub", "ref", "kyc"].some((k) => url.searchParams.has(k));
   return { ...HOME, image: b + "/og.png", bigImage: true, url: b + "/", type: "website", noindex: priv };
 }
 function tags(m) {
@@ -3061,7 +3159,7 @@ async function stripeWebhook(env, request, ctx) {
     return new Response("invalid signature", { status: 400 });
   }
   const event = JSON.parse(raw);
-  await stripeOneTimeEvent(env, ctx, event) || await stripeSubscriptionEvent(env, ctx, event);
+  await stripeKycEvent(env, event) || await stripeOneTimeEvent(env, ctx, event) || await stripeSubscriptionEvent(env, ctx, event);
   return new Response("ok");
 }
 async function route(request, env, ctx) {
@@ -3102,6 +3200,10 @@ async function route(request, env, ctx) {
       return uploadFile(env, request);
     case "GET /api/username":
       return usernameAvailable(env, request);
+    case "GET /api/kyc":
+      return kycStatus(env, request);
+    case "POST /api/kyc/start":
+      return kycStart(env, request);
     case "GET /api/codes":
       return listCodes(env, request);
     case "POST /api/codes":
@@ -3193,6 +3295,7 @@ async function route(request, env, ctx) {
       if (m === "POST" && seg[4] === "suspend") return setSuspended(env, request, seg[3]);
       if (m === "POST" && seg[4] === "adjust") return adjustBalance(env, request, seg[3]);
       if (m === "POST" && seg[4] === "hold") return setHold(env, request, seg[3]);
+      if (m === "POST" && seg[4] === "kyc") return adminSetKyc(env, request, seg[3]);
       if (m === "DELETE" && !seg[4]) return deleteUser(env, request, seg[3]);
     }
   }
