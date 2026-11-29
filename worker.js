@@ -2172,50 +2172,6 @@ async function mediaGet(env, key) {
   if (o || !env.MEDIA_OLD) return o;
   return env.MEDIA_OLD.get(key);
 }
-async function copyOldMedia(env) {
-  if (!env.MEDIA_OLD) return;
-  let cursor, copied = 0;
-  do {
-    const page = await env.MEDIA_OLD.list({ cursor, limit: 500, include: ["httpMetadata", "customMetadata"] });
-    for (const o of page.objects) {
-      if (await env.MEDIA.head(o.key)) continue;
-      const src = await env.MEDIA_OLD.get(o.key);
-      if (!src) continue;
-      await env.MEDIA.put(o.key, src.body, { httpMetadata: src.httpMetadata, customMetadata: src.customMetadata });
-      if (++copied >= 200) return { copied, more: true };
-    }
-    cursor = page.truncated ? page.cursor : void 0;
-  } while (cursor);
-  return { copied, more: false };
-}
-
-// One-time database move (vycheckout -> galaxyvy). Runs only while the new database is empty; safe to call again.
-async function moveDb(env) {
-  if (!env.DB_OLD) return { skipped: "no old database" };
-  const has = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'users'").first();
-  if (has.n) {
-    const u = await env.DB.prepare("SELECT COUNT(*) AS n FROM users").first();
-    if (u.n) return { skipped: "already moved", users: u.n };
-  }
-  const { results: objs } = await env.DB_OLD.prepare(
-    "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END"
-  ).all();
-  const tables = objs.filter((o) => o.type === "table");
-  for (const t of tables) await env.DB.prepare(t.sql.replace(/^CREATE TABLE\s+/i, "CREATE TABLE IF NOT EXISTS ")).run();
-  const stmts = [env.DB.prepare("PRAGMA defer_foreign_keys = on")];
-  const counts = {};
-  for (const t of tables) {
-    const { results: rows } = await env.DB_OLD.prepare(`SELECT * FROM "${t.name}"`).all();
-    counts[t.name] = rows.length;
-    for (const r of rows) {
-      const cols = Object.keys(r);
-      stmts.push(env.DB.prepare(`INSERT OR IGNORE INTO "${t.name}" (${cols.map((c) => `"${c}"`).join(",")}) VALUES (${cols.map(() => "?").join(",")})`).bind(...cols.map((c) => r[c])));
-    }
-  }
-  await env.DB.batch(stmts);
-  for (const o of objs.filter((o) => o.type !== "table")) await env.DB.prepare(o.sql.replace(/^CREATE (UNIQUE )?INDEX\s+/i, (m, u) => `CREATE ${u || ""}INDEX IF NOT EXISTS `)).run();
-  return { moved: counts };
-}
 
 // src/app.js
 var CYCLES2 = ["WEEKLY", "MONTHLY", "QUARTERLY", "ANNUALLY"];
@@ -3390,7 +3346,6 @@ async function route(request, env, ctx) {
   const url = new URL(request.url);
   const p = url.pathname;
   const m = request.method;
-  if (m === "POST" && p === "/api/system/move-db") return json({ db: await moveDb(env), media: await copyOldMedia(env) });
   if (m === "POST" && p === "/webhooks/paypal") return paypalWebhook(env, request, ctx);
   if (m === "POST" && p === "/webhooks/stripe") return stripeWebhook(env, request, ctx);
   if (p.startsWith("/api/v1/")) return apiV1(env, request, p);
@@ -3575,7 +3530,6 @@ var index_default = {
       await job("webhooks", () => retryDueWebhooks(env));
       await job("payouts", () => pollPayouts(env, ctx));
       await job("auto-payouts", () => autoPayouts(env, ctx));
-      await job("media-move", () => copyOldMedia(env));
       await job("digest", () => dailyDigest(env));
       await job("subscriptions", () => cleanupPending(env));
       await job("cleanup", async () => {
