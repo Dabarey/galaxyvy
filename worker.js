@@ -155,6 +155,7 @@ async function availableAtFor(env, userId) {
 }
 var MEDIA_KEY_RE = /^(p|a)\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
 var mediaUrl = (key) => key && MEDIA_KEY_RE.test(key) ? `/api/media/${key}` : null;
+var POST_KEY_RE = /^l\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
 var SHIP_FIELDS = { name: 120, phone: 40, line1: 200, line2: 200, city: 100, region: 100, postal: 30, country: 80 };
 function cleanShipping(raw) {
   if (!raw || typeof raw !== "object") throw bad("Enter your delivery address", "shipping_required");
@@ -286,7 +287,7 @@ function payerReceiptEmail(env, { to, business, description, grossMinor, currenc
     `Reference: ${txnId}`,
     `Date: ${(/* @__PURE__ */ new Date()).toUTCString()}`
   ];
-  if (cancelUrl2) lines.push("", `This is a recurring subscription. To cancel it, open: ${cancelUrl2}`);
+  if (cancelUrl2) lines.push("", `This is a recurring subscription. To cancel it, open: ${cancelUrl2}`, "", `To see ${business}'s subscriber-only posts, log in to VyCheckout (or create a free account) with this email address: ${to}`);
   if (downloadUrl) lines.push("", `Your download: ${downloadUrl}`, "(Keep this email \u2014 the link is yours.)");
   if (shipping) lines.push("", "Delivering to:", shippingText(shipping), "", `${business} will email you a tracking number when it ships.`);
   const text = lines.join("\n");
@@ -301,7 +302,7 @@ function payerReceiptEmail(env, { to, business, description, grossMinor, currenc
     </table>
     ${downloadUrl ? `<p style="margin:16px 0"><a href="${escHtml(downloadUrl)}" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:700">\u2B07 Download your file</a></p><p style="font-size:12px;color:#777">Keep this email \u2014 the link is yours.</p>` : ""}
     ${shipping ? `<p style="font-size:14px"><strong>Delivering to:</strong><br>${escHtml(shippingText(shipping)).replace(/\n/g, "<br>")}</p><p style="font-size:13px;color:#555">${escHtml(business)} will email you a tracking number when it ships.</p>` : ""}
-    ${cancelUrl2 ? `<p style="font-size:13px;color:#555">This is a recurring subscription. <a href="${escHtml(cancelUrl2)}">Cancel it here</a> any time.</p>` : ""}
+    ${cancelUrl2 ? `<p style="font-size:13px;color:#555">This is a recurring subscription. <a href="${escHtml(cancelUrl2)}">Cancel it here</a> any time.</p><p style="font-size:13px;color:#555">⭐ To see ${escHtml(business)}’s subscriber-only posts, log in to VyCheckout (or create a free account) with <strong>${escHtml(to)}</strong>.</p>` : ""}
   </div>`;
   return sendEmail(env, { to, subject: `Receipt: ${money(grossMinor, currency)} to ${business}`, text, html });
 }
@@ -810,17 +811,18 @@ async function checkCode(env, request) {
   if (!d) throw bad("Enter a code", "bad_code");
   return json({ code: d.code, percent: d.percent });
 }
-async function visibleItem(env, id) {
+async function visibleItem(env, id, viewer) {
   const i = await env.DB.prepare(
-    `SELECT i.id, i.user_id FROM items i JOIN users u ON u.id = i.user_id
+    `SELECT i.id, i.user_id, i.fans_only FROM items i JOIN users u ON u.id = i.user_id
      WHERE i.id = ? AND i.type IN ('col','lnk') AND i.deleted_at IS NULL AND u.suspended = 0 AND u.deleted_at IS NULL`
   ).bind(String(id).slice(0, 64)).first();
   if (!i) throw notFound("Post not found");
+  if (i.fans_only && !await canSeeItem(env, viewer, i)) throw forbidden("Subscribe to see this post");
   return i;
 }
 async function like(env, request, itemId, on) {
   const u = await requireUser(env, request);
-  await visibleItem(env, itemId);
+  await visibleItem(env, itemId, u);
   await rateLimit(env, `like:${u.id}`, 300, 36e5);
   if (on) await env.DB.prepare("INSERT OR IGNORE INTO likes (user_id, item_id) VALUES (?,?)").bind(u.id, itemId).run();
   else await env.DB.prepare("DELETE FROM likes WHERE user_id = ? AND item_id = ?").bind(u.id, itemId).run();
@@ -835,8 +837,8 @@ var commentView = (c, viewerId, ownerId) => ({
   can_delete: !!viewerId && (viewerId === c.user_id || viewerId === ownerId)
 });
 async function listComments(env, request, itemId) {
-  const item = await visibleItem(env, itemId);
   const viewer = await getSessionUser(env, request);
+  const item = await visibleItem(env, itemId, viewer);
   const { results } = await env.DB.prepare(
     `SELECT c.*, u.business_name, u.full_name, u.avatar, u.avatar_key, u.ref_code, u.username FROM comments c JOIN users u ON u.id = c.user_id
      WHERE c.item_id = ? AND c.deleted_at IS NULL AND u.suspended = 0 AND u.deleted_at IS NULL ORDER BY c.created_at ASC LIMIT 200`
@@ -845,7 +847,7 @@ async function listComments(env, request, itemId) {
 }
 async function addComment(env, request, itemId) {
   const u = await requireUser(env, request);
-  const item = await visibleItem(env, itemId);
+  const item = await visibleItem(env, itemId, u);
   await rateLimit(env, `comment:${u.id}`, 30, 36e5);
   const b = await readJson(request);
   const body = str(b.body, { max: 300, required: true, field: "Comment" });
@@ -944,6 +946,7 @@ async function payableItem(env, itemId) {
      FROM items i JOIN users u ON u.id = i.user_id WHERE i.id = ? AND i.deleted_at IS NULL`
   ).bind(itemId).first();
   if (!item || item.owner_deleted) throw notFound("This link may have been removed.");
+  if (item.is_post) throw bad("This is a post, not a payment link.", "not_payable");
   if (item.suspended) throw bad("This merchant cannot accept payments right now.", "merchant_unavailable");
   if (item.expires_at && new Date(item.expires_at) < /* @__PURE__ */ new Date()) throw bad("This link has expired. Ask the sender for a new one.", "expired");
   return item;
@@ -1433,6 +1436,7 @@ async function startRow(env, request, provider) {
   await guardPayer(env, request);
   const item = await payableItem(env, b.item_id);
   if (item.type !== "sub") throw bad("This link is not a subscription");
+  const signedIn = await getSessionUser(env, request);
   const row = {
     id: newId(),
     item_id: item.id,
@@ -1443,12 +1447,13 @@ async function startRow(env, request, provider) {
     amount_minor: item.amount_minor,
     currency: item.currency,
     cycle: item.cycle || "MONTHLY",
-    cancel_token: randomToken(24)
+    cancel_token: randomToken(24),
+    payer_user_id: signedIn && signedIn.id !== item.user_id ? signedIn.id : null
   };
   await env.DB.prepare(
-    `INSERT INTO subscriptions (id, item_id, owner_id, provider, payer_email, payer_name, amount_minor, currency, cycle, cancel_token)
-     VALUES (?,?,?,?,?,?,?,?,?,?)`
-  ).bind(row.id, row.item_id, row.owner_id, provider, row.payer_email, row.payer_name, row.amount_minor, row.currency, row.cycle, row.cancel_token).run();
+    `INSERT INTO subscriptions (id, item_id, owner_id, provider, payer_email, payer_name, amount_minor, currency, cycle, cancel_token, payer_user_id)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?)`
+  ).bind(row.id, row.item_id, row.owner_id, provider, row.payer_email, row.payer_name, row.amount_minor, row.currency, row.cycle, row.cancel_token, row.payer_user_id).run();
   return { row, item };
 }
 function subReceipt(env, row, item, business, extra = {}) {
@@ -1770,7 +1775,9 @@ function sniff(b) {
 async function upload(env, request) {
   const u = await requireUser(env, request);
   if (!env.MEDIA) throw new HttpError(503, "Photo uploads are not set up yet.", "media_off");
-  const kind = new URL(request.url).searchParams.get("kind") === "avatar" ? "avatar" : "post";
+  const kindParam = new URL(request.url).searchParams.get("kind");
+  const kind = kindParam === "avatar" ? "avatar" : "post";
+  const prefix = kindParam === "avatar" ? "a" : kindParam === "locked" ? "l" : "p";
   await rateLimit(env, `media:${u.id}`, 60, 36e5);
   const len = parseInt(request.headers.get("Content-Length") || "0", 10);
   if (len > MAX_BYTES) throw bad("That photo is too large (max 3 MB).");
@@ -1779,10 +1786,10 @@ async function upload(env, request) {
   if (buf.length > MAX_BYTES) throw bad("That photo is too large (max 3 MB).");
   const ext = sniff(buf);
   if (!ext) throw bad("Use a JPG, PNG or WebP photo.");
-  const key = `${kind === "avatar" ? "a" : "p"}/${newId()}.${ext}`;
+  const key = `${prefix}/${newId()}.${ext}`;
   await env.MEDIA.put(key, buf, { httpMetadata: { contentType: TYPES[ext] } });
   await env.DB.prepare("INSERT INTO media (key, user_id, kind, bytes) VALUES (?,?,?,?)").bind(key, u.id, kind, buf.length).run();
-  return json({ key, url: mediaUrl(key) });
+  return json({ key, url: prefix === "l" ? `/api/posts/preview/${key.slice(2)}` : mediaUrl(key) });
 }
 async function serve(env, request, key) {
   if (!env.MEDIA || !MEDIA_KEY_RE.test(key)) throw notFound();
@@ -1799,12 +1806,86 @@ async function serve(env, request, key) {
   if (etag && etag === obj.httpEtag) return new Response(null, { status: 304, headers });
   return new Response(obj.body, { headers });
 }
-async function ownedKey(env, userId, key, kind) {
+async function ownedKey(env, userId, key, kind, re = MEDIA_KEY_RE) {
   if (key === null || key === "") return null;
-  if (typeof key !== "string" || !MEDIA_KEY_RE.test(key)) throw bad("Invalid photo");
+  if (typeof key !== "string" || !re.test(key)) throw bad("Invalid photo");
   const row = await env.DB.prepare("SELECT 1 FROM media WHERE key = ? AND user_id = ? AND kind = ?").bind(key, userId, kind).first();
   if (!row) throw bad("Photo not found. Please upload it again.");
   return key;
+}
+
+// src/fans.js
+// Subscriber-only posts: a seller's fans who pay for any of the seller's subscription plans see every locked post.
+// Locked photos live under l/ keys, which /api/media never serves; they go out only through /api/posts/<id>/photo.
+var postImage = (i) => i.image_key && POST_KEY_RE.test(i.image_key) ? `/api/posts/${i.id}/photo` : mediaUrl(i.image_key);
+var FAN_SQL = `SELECT DISTINCT s.owner_id FROM subscriptions s
+  WHERE s.owner_id IN (SELECT value FROM json_each(?1))
+    AND (s.payer_user_id = ?2 OR (?3 = 1 AND s.payer_email = ?4 COLLATE NOCASE))
+    AND (s.status IN ('active','past_due') OR (s.status = 'cancelled' AND EXISTS (
+      SELECT 1 FROM transactions t WHERE t.subscription_id = s.id AND t.status = 'succeeded'
+        AND t.created_at > strftime('%Y-%m-%dT%H:%M:%fZ','now', '-' || (CASE s.cycle WHEN 'WEEKLY' THEN 7 WHEN 'QUARTERLY' THEN 92 WHEN 'ANNUALLY' THEN 366 ELSE 31 END) || ' days'))))`;
+// Which of these sellers the viewer may see locked posts from (themselves always)
+async function fanOf(env, viewer, ownerIds) {
+  const ok = new Set();
+  if (!viewer) return ok;
+  const ids = [...new Set(ownerIds)].filter((id) => id && id !== viewer.id);
+  if (ownerIds.includes(viewer.id)) ok.add(viewer.id);
+  if (!ids.length) return ok;
+  const { results } = await env.DB.prepare(FAN_SQL).bind(JSON.stringify(ids), viewer.id, viewer.email_verified ? 1 : 0, viewer.email || "").all();
+  for (const r of results) ok.add(r.owner_id);
+  return ok;
+}
+var lockedView = (v) => ({ ...v, name: "Subscribers-only post", description: null, image: null, locked: true, likes: v.likes, comments: v.comments });
+// Hide locked posts from viewers who are not subscribed; ownerOf(view) gives the seller's id
+async function gateItems(env, viewer, views, ownerOf) {
+  if (!views.some((v) => v.fans_only)) return views;
+  const ok = await fanOf(env, viewer, views.filter((v) => v.fans_only).map(ownerOf));
+  return views.map((v) => v.fans_only && !ok.has(ownerOf(v)) ? lockedView(v) : v);
+}
+async function canSeeItem(env, viewer, item) {
+  if (!item.fans_only) return true;
+  return (await fanOf(env, viewer, [item.user_id])).has(item.user_id);
+}
+// The seller's plans, for the "Subscribe to see" buttons
+async function plansOf(env, ownerId) {
+  const { results } = await env.DB.prepare(
+    "SELECT * FROM items WHERE user_id = ? AND type = 'sub' AND deleted_at IS NULL ORDER BY amount_minor ASC LIMIT 10"
+  ).bind(ownerId).all();
+  return results.map((i) => ({ id: i.id, name: i.name, description: i.description, amount: toMajor(i.amount_minor, i.currency), currency: i.currency, cycle: i.cycle }));
+}
+var PHOTO_HEADERS = (type, etag, priv) => ({
+  "Content-Type": type,
+  "Cache-Control": priv ? "private, max-age=600" : "public, max-age=86400",
+  ...priv ? { "Vary": "Cookie" } : {},
+  "ETag": etag,
+  "X-Content-Type-Options": "nosniff",
+  "Content-Security-Policy": "default-src 'none'; sandbox"
+});
+async function postPhoto(env, request, id) {
+  if (!env.MEDIA) throw notFound();
+  const i = await env.DB.prepare(
+    `SELECT i.id, i.user_id, i.image_key, i.fans_only FROM items i JOIN users u ON u.id = i.user_id
+     WHERE i.id = ? AND i.deleted_at IS NULL AND u.suspended = 0 AND u.deleted_at IS NULL`
+  ).bind(String(id).slice(0, 64)).first();
+  if (!i || !i.image_key || !POST_KEY_RE.test(i.image_key)) throw notFound();
+  if (i.fans_only && !await canSeeItem(env, await getSessionUser(env, request), i)) throw forbidden("Subscribe to see this post");
+  return sendPhoto(env, request, i.image_key, !!i.fans_only);
+}
+// The uploader's own preview of a photo before the post is saved
+async function previewPhoto(env, request, rest) {
+  const u = await requireUser(env, request);
+  const key = "l/" + rest;
+  if (!POST_KEY_RE.test(key)) throw notFound();
+  const row = await env.DB.prepare("SELECT 1 FROM media WHERE key = ? AND user_id = ?").bind(key, u.id).first();
+  if (!row) throw notFound();
+  return sendPhoto(env, request, key, true);
+}
+async function sendPhoto(env, request, key, priv) {
+  const obj = await env.MEDIA.get(key);
+  if (!obj) throw notFound();
+  const headers = PHOTO_HEADERS(TYPES[key.split(".").pop()], obj.httpEtag, priv);
+  if (request.headers.get("If-None-Match") === obj.httpEtag) return new Response(null, { status: 304, headers });
+  return new Response(request.method === "HEAD" ? null : obj.body, { headers });
 }
 
 // src/app.js
@@ -1828,7 +1909,10 @@ var itemView = (i) => ({
   source: i.source,
   created_at: i.created_at,
   expired: !!(i.expires_at && new Date(i.expires_at) < /* @__PURE__ */ new Date()),
-  image: mediaUrl(i.image_key),
+  image: postImage(i),
+  is_post: !!i.is_post,
+  fans_only: !!i.fans_only,
+  locked: false,
   ship_required: !!i.ship_required,
   ship_fee: toMajor(i.ship_fee_minor || 0, i.currency),
   has_file: !!i.file_key
@@ -1954,6 +2038,7 @@ async function updateProfile(env, request) {
 async function createItemFor(env, userId, b, source) {
   await rateLimit(env, `items:${userId}`, 100, 36e5);
   const type = String(b.type || "");
+  if (b.post) return createPost(env, userId, b);
   if (!["col", "sub", "lnk"].includes(type)) throw bad("Invalid item type");
   const name = str(b.name, { max: 100, required: true, field: "Name" });
   const currency = cleanCurrency(b.currency);
@@ -2002,6 +2087,27 @@ async function createItemFor(env, userId, b, source) {
     ship_fee,
     file_key
   ).run();
+  return env.DB.prepare("SELECT * FROM items WHERE id = ?").bind(id).first();
+}
+// A photo post with no price: public, or for subscribers only
+async function createPost(env, userId, b) {
+  const caption = str(b.description, { max: 1000, field: "Caption" }) || null;
+  const image_key = b.image_key ? await ownedKey(env, userId, b.image_key, "post", POST_KEY_RE) : null;
+  if (!image_key && !caption) throw bad("Add a photo or write a caption");
+  const fans_only = !!b.fans_only;
+  const [count, plans] = await env.DB.batch([
+    env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ? AND deleted_at IS NULL").bind(userId),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ? AND type = 'sub' AND deleted_at IS NULL").bind(userId)
+  ]);
+  if (count.results[0].n >= MAX_ITEMS_PER_USER) throw bad("You have reached the item limit. Delete some old items first.");
+  if (fans_only && !plans.results[0].n) throw bad("Create a subscription plan first, so fans have a way to subscribe.", "no_plan");
+  const used = await env.DB.prepare("SELECT 1 FROM items WHERE image_key = ?").bind(image_key || "").first();
+  if (used) throw bad("That photo is already used in another post. Please upload it again.");
+  const id = newId();
+  await env.DB.prepare(
+    `INSERT INTO items (id, user_id, type, name, description, amount_minor, currency, source, image_key, is_post, fans_only)
+     VALUES (?,?,'col',?,?,0,'USD','web',?,1,?)`
+  ).bind(id, userId, caption ? caption.replace(/\s+/g, " ").slice(0, 100) : "Photo", caption, image_key, fans_only ? 1 : 0).run();
   return env.DB.prepare("SELECT * FROM items WHERE id = ?").bind(id).first();
 }
 async function createItem(env, request) {
@@ -2152,7 +2258,7 @@ async function feed(env, request) {
        ORDER BY i.created_at DESC LIMIT ?`
     ).bind(u.id, before, nowIso(), PAGE)
   ]);
-  const items = await socialCounts(env, rows.results.map(postView), u.id);
+  const items = await gateItems(env, u, await socialCounts(env, rows.results.map(postView), u.id), (v) => v.owner.id);
   return json({
     following_count: following.results[0].n,
     items,
@@ -2175,14 +2281,14 @@ async function explore(env, request) {
      ) WHERE rn <= 2
      ORDER BY sales DESC, created_at DESC LIMIT ?3 OFFSET ?4`
   ).bind(since, viewer?.id || "", PAGE, page2 * PAGE).all();
-  return json({ items: await socialCounts(env, results.map(postView), viewer?.id), next: results.length === PAGE ? page2 + 1 : null });
+  return json({ items: await gateItems(env, viewer, await socialCounts(env, results.map(postView), viewer?.id), (v) => v.owner.id), next: results.length === PAGE ? page2 + 1 : null });
 }
 async function suggested(env, request) {
   const viewer = await getSessionUser(env, request);
   const { results } = await env.DB.prepare(
     `SELECT o.id AS user_id, ${OWNER_COLS}, o.bio,
        (SELECT COUNT(*) FROM follows WHERE following_id = o.id) AS followers,
-       (SELECT image_key FROM items WHERE user_id = o.id AND type = 'col' AND image_key IS NOT NULL AND deleted_at IS NULL
+       (SELECT image_key FROM items WHERE user_id = o.id AND type = 'col' AND image_key IS NOT NULL AND fans_only = 0 AND deleted_at IS NULL
           ORDER BY created_at DESC LIMIT 1) AS cover_key
      FROM users o
      WHERE o.suspended = 0 AND o.deleted_at IS NULL AND o.id != ?1
@@ -2204,8 +2310,11 @@ async function publicItem(env, request, id) {
     env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE following_id = ?").bind(i.user_id),
     env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND following_id = ?").bind(viewer?.id || "", i.user_id)
   ]);
+  const [item] = await gateItems(env, viewer, [{ ...itemView(i), source: void 0 }], () => i.user_id);
+  const fanStuff = i.is_post ? { plans: i.fans_only ? await plansOf(env, i.user_id) : [], can_view: !item.locked, viewer_email_verified: viewer ? !!viewer.email_verified : null } : {};
   return json({
-    item: { ...itemView(i), source: void 0 },
+    item,
+    ...fanStuff,
     business,
     seller: {
       id: i.user_id,
@@ -2236,9 +2345,15 @@ async function publicProfile(env, request, code) {
     q("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND following_id = ?", viewer?.id || "", p.id)
   ]);
   const { avatar_key, ...profile } = p;
+  const views = await gateItems(env, viewer, items.results.map((i) => ({ ...itemView(i), source: void 0 })), () => p.id);
+  const plans = await plansOf(env, p.id);
+  const fan = viewer && viewer.id !== p.id && plans.length ? (await fanOf(env, viewer, [p.id])).has(p.id) : false;
   return json({
     profile: { ...profile, avatar_url: mediaUrl(avatar_key) },
-    items: items.results.map((i) => ({ ...itemView(i), source: void 0 })),
+    items: views,
+    plans,
+    is_subscriber: fan,
+    locked_posts: items.results.filter((i) => i.fans_only).length,
     followers: followers.results[0].n,
     following: following.results[0].n,
     is_following: !!isFollowing.results[0].n,
@@ -2704,6 +2819,13 @@ async function metaFor(env, url) {
         `SELECT i.*, u.business_name, u.full_name, u.ref_code FROM items i JOIN users u ON u.id = i.user_id
          WHERE i.id = ? AND i.type = ? AND i.deleted_at IS NULL AND u.suspended = 0 AND u.deleted_at IS NULL`
       ).bind(id, type).first();
+      if (i && i.is_post) {
+        const seller = i.business_name || i.full_name || "a VyCheckout seller";
+        // Locked posts never show their photo or caption in previews
+        if (i.fans_only) return { title: `Subscribers-only post | ${clip(seller, 50)}`, description: `Subscribe to ${seller} on VyCheckout to see this post and all their subscriber-only posts.`, image: b + "/og.png", bigImage: true, url: `${b}/?pay=col:${i.id}`, type: "article", noindex: true };
+        const img = i.image_key ? `/api/posts/${i.id}/photo` : null;
+        return { title: `${clip(i.description || "Post", 70)} | ${clip(seller, 40)}`, description: clip(`${i.description ? i.description + " — " : ""}A post by ${seller} on VyCheckout.`, 200), image: img ? b + img : b + "/og.png", bigImage: !!img, url: `${b}/?pay=col:${i.id}`, type: "article", noindex: false };
+      }
       if (i) {
         const seller = i.business_name || i.full_name || "a VyCheckout seller";
         const expired = !!(i.expires_at && new Date(i.expires_at) < /* @__PURE__ */ new Date());
@@ -2825,7 +2947,7 @@ async function sitemap(env, request) {
   const [items, profiles] = await env.DB.batch([
     env.DB.prepare(
       `SELECT i.id, i.type, i.created_at FROM items i JOIN users u ON u.id = i.user_id
-       WHERE i.type IN ('col','sub') AND i.deleted_at IS NULL AND (i.expires_at IS NULL OR i.expires_at > ?)
+       WHERE i.type IN ('col','sub') AND i.fans_only = 0 AND i.deleted_at IS NULL AND (i.expires_at IS NULL OR i.expires_at > ?)
          AND u.suspended = 0 AND u.deleted_at IS NULL ORDER BY i.created_at DESC LIMIT 20000`
     ).bind(now),
     env.DB.prepare(
@@ -2933,6 +3055,8 @@ async function route(request, env, ctx) {
   if (m === "GET" && p === "/api/auth/google/callback") return googleCallback(env, request, ctx);
   if (m === "GET" && p === "/api/auth/verify") return verifyEmail(env, request);
   if ((m === "GET" || m === "HEAD") && p.startsWith("/api/media/")) return serve(env, request, p.slice("/api/media/".length));
+  if ((m === "GET" || m === "HEAD") && /^\/api\/posts\/[A-Za-z0-9-]{1,64}\/photo$/.test(p)) return postPhoto(env, request, p.split("/")[3]);
+  if ((m === "GET" || m === "HEAD") && p.startsWith("/api/posts/preview/")) return previewPhoto(env, request, p.slice("/api/posts/preview/".length));
   if ((m === "GET" || m === "HEAD") && p.startsWith("/api/download/")) return download(env, request, p.slice("/api/download/".length));
   if (m !== "GET" && m !== "HEAD") checkCsrf(request, env);
   switch (`${m} ${p}`) {
