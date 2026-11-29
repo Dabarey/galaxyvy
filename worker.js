@@ -306,13 +306,13 @@ function payerReceiptEmail(env, { to, business, description, grossMinor, currenc
   </div>`;
   return sendEmail(env, { to, subject: `Receipt: ${money(grossMinor, currency)} to ${business}`, text, html });
 }
-function saleAlertEmail(env, { to, description, grossMinor, netMinor, currency, availableAt, payerName, payerEmail, payerNote, appUrl: appUrl2, shipping }) {
+function saleAlertEmail(env, { to, description, grossMinor, netMinor, currency, availableAt, viaStripe, payerName, payerEmail, payerNote, appUrl: appUrl2, shipping }) {
   const when = availableAt ? new Date(availableAt).toDateString() : "now";
   const lines = [
     `You received ${money(grossMinor, currency)} for ${description || "a payment"}${payerName ? ` from ${payerName}` : ""}${payerEmail ? ` (${payerEmail})` : ""}.`,
     ...payerNote ? [`Their message: "${payerNote}"`] : [],
     ...shipping ? ["\u{1F4E6} Ship to:", ...shippingText(shipping).split("\n"), "Mark it shipped in Payments \u2192 Transactions once you send it."] : [],
-    `After the platform fee you get ${money(netMinor, currency)}, available to withdraw: ${when}.`,
+    viaStripe ? `After the platform fee you get ${money(netMinor, currency)}. It's in your Stripe account; Stripe pays it into your bank on your payout schedule.` : `After the platform fee you get ${money(netMinor, currency)}, available to withdraw: ${when}.`,
     "",
     `Dashboard: ${appUrl2}`,
     "You can turn these emails off in Account settings."
@@ -1047,8 +1047,8 @@ async function recordPayment(env, ctx, order, p) {
       `INSERT OR IGNORE INTO transactions
         (id, owner_id, item_id, item_type, order_id, provider, provider_ref, description, payer_name, payer_email, payer_note,
          currency, gross_minor, fee_minor, net_minor, referrer_id, referral_minor, subscription_id,
-         ship_json, ship_fee_minor, ship_status, download_token, discount_code, discount_minor)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,(SELECT code FROM discount_codes WHERE id = ?),?)`
+         ship_json, ship_fee_minor, ship_status, download_token, discount_code, discount_minor, dest_account)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,(SELECT code FROM discount_codes WHERE id = ?),?,?)`
     ).bind(
       txnId,
       order.owner_id,
@@ -1073,10 +1073,12 @@ async function recordPayment(env, ctx, order, p) {
       order.ship_json ? "to_ship" : null,
       downloadToken,
       order.discount_id || null,
-      order.discount_minor || 0
-    ),
-    env.DB.prepare(`INSERT INTO ledger (id, user_id, currency, amount_minor, kind, txn_id, available_at) SELECT ?,?,?,?,'sale',?,? ${onlyIfNew}`).bind(newId(), order.owner_id, order.currency, net, txnId, ownerAvail, txnId)
+      order.discount_minor || 0,
+      p.destAccount || null
+    )
   ];
+  // Connect payments are already in the creator's Stripe account; only money GalaxyVy holds goes in the ledger
+  if (!p.destAccount) stmts.push(env.DB.prepare(`INSERT INTO ledger (id, user_id, currency, amount_minor, kind, txn_id, available_at) SELECT ?,?,?,?,'sale',?,? ${onlyIfNew}`).bind(newId(), order.owner_id, order.currency, net, txnId, ownerAvail, txnId));
   if (order.id) stmts.push(env.DB.prepare("UPDATE orders SET status = 'paid' WHERE id = ?").bind(order.id));
   if (order.discount_id) stmts.push(env.DB.prepare(`UPDATE discount_codes SET uses = uses + 1 WHERE id = ? AND EXISTS (SELECT 1 FROM transactions WHERE id = ?)`).bind(order.discount_id, txnId));
   if (referrer && refAmt > 0) {
@@ -1122,7 +1124,8 @@ async function recordPayment(env, ctx, order, p) {
       grossMinor: gross,
       netMinor: net,
       currency: txn.currency,
-      availableAt: ownerAvail,
+      availableAt: txn.dest_account ? null : ownerAvail,
+      viaStripe: !!txn.dest_account,
       payerName: txn.payer_name,
       payerEmail: txn.payer_email,
       payerNote: txn.payer_note,
@@ -1146,19 +1149,20 @@ async function applyRefund(env, ctx, txn, provider, refundRef, amountMinor) {
   const onlyIfNew = "WHERE EXISTS (SELECT 1 FROM refunds WHERE id = ?)";
   const stmts = [
     env.DB.prepare("INSERT OR IGNORE INTO refunds (id, provider, provider_refund_id, txn_id, amount_minor) VALUES (?,?,?,?,?)").bind(refundId, provider, refundRef, txn.id, d),
-    env.DB.prepare(`INSERT INTO ledger (id, user_id, currency, amount_minor, kind, txn_id, note, available_at) SELECT ?,?,?,?,'refund',?,?,? ${onlyIfNew}`).bind(newId(), txn.owner_id, txn.currency, -merchantBack, txn.id, refundRef, await holdOf("sale"), refundId),
     env.DB.prepare(
       `UPDATE transactions SET refunded_minor = refunded_minor + ?,
          status = CASE WHEN refunded_minor + ? >= gross_minor THEN 'refunded' ELSE 'partially_refunded' END
        WHERE id = ? AND EXISTS (SELECT 1 FROM refunds WHERE id = ?)`
     ).bind(d, d, txn.id, refundId)
   ];
+  if (!txn.dest_account) stmts.push(env.DB.prepare(`INSERT INTO ledger (id, user_id, currency, amount_minor, kind, txn_id, note, available_at) SELECT ?,?,?,?,'refund',?,?,? ${onlyIfNew}`).bind(newId(), txn.owner_id, txn.currency, -merchantBack, txn.id, refundRef, await holdOf("sale"), refundId));
   if (txn.referrer_id && referralBack > 0) {
     stmts.push(env.DB.prepare(`INSERT INTO ledger (id, user_id, currency, amount_minor, kind, txn_id, note, available_at) SELECT ?,?,?,?,'referral_reversal',?,?,? ${onlyIfNew}`).bind(newId(), txn.referrer_id, txn.currency, -referralBack, txn.id, refundRef, await holdOf("referral"), refundId));
   }
   await env.DB.batch(stmts);
   const applied = await env.DB.prepare("SELECT 1 FROM refunds WHERE id = ?").bind(refundId).first();
   if (!applied) return;
+  if (txn.dest_account) ctx.waitUntil(reverseCreatorShare(env, ctx, txn).catch((e) => console.error("transfer reversal", e)));
   await enqueueWebhook(env, ctx, txn.owner_id, "payment.refunded", {
     transaction_id: txn.id,
     refunded_amount: toMajor(d, txn.currency),
@@ -1177,6 +1181,23 @@ async function applyRefund(env, ctx, txn, provider, refundRef, amountMinor) {
       "Their next sales will cover it; withdrawals are blocked until then."
     ]));
   }
+}
+// Refund on a Connect payment: take the creator's share of everything refunded so far back from their account
+// (skipped if it was already reversed, e.g. "reverse transfer" ticked in the Stripe dashboard)
+async function reverseCreatorShare(env, ctx, txn) {
+  const t = await env.DB.prepare("SELECT * FROM transactions WHERE id = ?").bind(txn.id).first();
+  const pi = await stripe(env, `/v1/payment_intents/${t.provider_ref}?expand[]=latest_charge.transfer`);
+  const tr = pi.ok ? pi.data?.latest_charge?.transfer : null;
+  if (!tr || typeof tr !== "object") return;
+  const target = Math.min(tr.amount, Math.round(t.refunded_minor * t.net_minor / t.gross_minor));
+  const due = target - (tr.amount_reversed || 0);
+  if (due <= 0) return;
+  const r = await stripe(env, `/v1/transfers/${tr.id}/reversals`, { method: "POST", idempotencyKey: `rev-${t.id}-${target}`, form: { amount: String(due), "metadata[txn_id]": t.id } });
+  if (!r.ok) ctx.waitUntil(alert(env, "Couldn't take a refund back from a creator", [
+    `Transaction ${t.id}: ${money(due, t.currency)} from ${t.dest_account}`,
+    `Stripe: ${r.data?.error?.message || r.status}`,
+    "Reverse the transfer in the Stripe dashboard (Connect \u2192 the creator \u2192 Transfers)."
+  ]));
 }
 async function receiptView(env, txn) {
   const owner = await env.DB.prepare("SELECT business_name, full_name FROM users WHERE id = ?").bind(txn.owner_id).first();
@@ -1206,10 +1227,12 @@ async function stripeCreateIntent(env, request) {
   const { order, item, body } = await newOrder(env, request, "stripe");
   let email = "";
   if (body.payer_email) email = emailOf(body.payer_email);
+  const dest = await sellerDest(env, item.user_id);
   const form = {
     amount: String(order.amount_minor),
     currency: order.currency.toLowerCase(),
     description: String(item.name).slice(0, 200),
+    ...dest ? { "transfer_data[destination]": dest, application_fee_amount: String(Math.round(order.amount_minor * feeBps(env) / 1e4)) } : {},
     "payment_method_types[]": "card",
     "metadata[order_id]": order.id,
     "metadata[item_id]": item.id
@@ -1237,7 +1260,8 @@ async function recordFromIntent(env, ctx, pi, payer = {}) {
     grossMinor: pi.amount_received,
     currency: String(pi.currency).toUpperCase(),
     payerName: payer.name || "",
-    payerEmail: payer.email || pi.metadata?.payer_email || pi.receipt_email || ""
+    payerEmail: payer.email || pi.metadata?.payer_email || pi.receipt_email || "",
+    destAccount: pi.transfer_data?.destination || null
   });
 }
 async function stripeConfirm(env, request, ctx) {
@@ -1361,7 +1385,13 @@ async function ensureStripeProduct(env, item) {
   return r.data.id;
 }
 async function stripeSubscribe(env, request) {
+  const peek = await readJson(request.clone());
+  const target = await payableItem(env, peek.item_id);
+  if (target.type !== "sub") throw bad("This link is not a subscription");
+  if (target.hidden) throw bad("This subscription plan is no longer available.", "plan_retired");
+  const dest = await sellerDest(env, target.user_id);
   const { row, item } = await startRow(env, request, "stripe");
+  if (dest) await env.DB.prepare("UPDATE subscriptions SET dest_account = ? WHERE id = ?").bind(dest, row.id).run();
   const product = await ensureStripeProduct(env, item);
   const cust = await stripe(env, "/v1/customers", {
     method: "POST",
@@ -1385,6 +1415,7 @@ async function stripeSubscribe(env, request) {
       "payment_settings[payment_method_types][]": "card",
       "metadata[sub_id]": row.id,
       "metadata[item_id]": item.id,
+      ...dest ? { "transfer_data[destination]": dest, application_fee_percent: String(feeBps(env) / 100) } : {},
       "expand[]": "latest_invoice.payment_intent"
     }
   });
@@ -1407,7 +1438,8 @@ async function recordStripeInvoice(env, ctx, row, inv) {
     payerName: row.payer_name,
     payerEmail: row.payer_email,
     subscriptionId: row.id,
-    cancelUrl: cancelUrl(env, row)
+    cancelUrl: cancelUrl(env, row),
+    destAccount: inv.transfer_data?.destination || row.dest_account || null
   });
   await setStatus(env, row, "active");
   return txn;
@@ -1751,9 +1783,21 @@ var CONNECT_COUNTRIES = {
   PL: "Poland", PT: "Portugal", RO: "Romania", SK: "Slovakia", SI: "Slovenia", ES: "Spain", SE: "Sweden", IS: "Iceland"
 };
 var connectOn = (env) => env.CONNECT_ENABLED === "1";
+// With Connect on, every card payment goes straight to the creator's own Stripe account (a destination charge);
+// GalaxyVy's fee is taken as an application fee. Creators who haven't finished Stripe setup can't take payments.
+async function sellerDest(env, ownerId) {
+  if (!connectOn(env)) return null;
+  let u = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(ownerId).first();
+  if (u && u.stripe_account_id && !u.stripe_payouts_ready) u = await syncConnect(env, u);
+  if (!u || !u.stripe_account_id || !u.stripe_payouts_ready) throw bad("This seller can't take card payments yet. They need to finish setting up payouts.", "seller_not_ready");
+  return u.stripe_account_id;
+}
+var canSell = (env, u) => !connectOn(env) || !!(u && u.stripe_account_id && u.stripe_payouts_ready);
 var minAutoPayout = (env, currency) => toMinor(parseFloat(env.MIN_AUTO_PAYOUT || "10") * (isZeroDecimal(currency) ? 100 : 1), currency);
 var connectView = (env, u) => ({
   enabled: connectOn(env),
+  required: connectOn(env),
+  can_sell: canSell(env, u),
   countries: CONNECT_COUNTRIES,
   account: u.stripe_account_id ? {
     country: u.stripe_account_country,
@@ -1792,7 +1836,7 @@ async function connectStart(env, request) {
   let acct = u.stripe_account_id;
   if (!acct) {
     const country = String(b.country || "").toUpperCase();
-    if (!CONNECT_COUNTRIES[country]) throw bad("Automatic payouts aren't available in that country. Use bank transfer below.", "country_unsupported");
+    if (!CONNECT_COUNTRIES[country]) throw bad(connectOn(env) ? "Selling isn't available in your country yet. You can still post, follow and buy." : "Automatic payouts aren't available in that country. Use bank transfer below.", "country_unsupported");
     const r = await stripe(env, "/v1/accounts", {
       method: "POST",
       idempotencyKey: `connect-${u.id}-${country}`,
@@ -2358,7 +2402,7 @@ async function suggested(env, request) {
 }
 async function publicItem(env, request, id) {
   const i = await env.DB.prepare(
-    `SELECT i.*, u.business_name, u.full_name, u.avatar, u.avatar_key, u.ref_code, u.username FROM items i JOIN users u ON u.id = i.user_id
+    `SELECT i.*, u.business_name, u.full_name, u.avatar, u.avatar_key, u.ref_code, u.username, u.stripe_account_id AS seller_acct, u.stripe_payouts_ready AS seller_ready FROM items i JOIN users u ON u.id = i.user_id
      WHERE i.id = ? AND i.deleted_at IS NULL AND u.suspended = 0 AND u.deleted_at IS NULL`
   ).bind(String(id).slice(0, 64)).first();
   if (!i) throw notFound("This link may have been removed.");
@@ -2386,6 +2430,9 @@ async function publicItem(env, request, id) {
       followers: followers.results[0].n,
       is_following: !!isFollowing.results[0].n,
       is_me: viewer?.id === i.user_id,
+      can_pay: canSell(env, connectOn(env) && i.seller_acct && !i.seller_ready
+        ? await syncConnect(env, await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(i.user_id).first())
+        : { stripe_account_id: i.seller_acct, stripe_payouts_ready: i.seller_ready }),
       plans: sellerPlans.length,
       plan_id: sellerPlans[0]?.id || null,
       is_subscriber: isFan

@@ -1444,6 +1444,7 @@ async function renderUserDash() {
     <!-- HOME -->
     <div class="panel active" id="p-home">
       <div id="verify-banner"></div>
+      <div id="sell-banner"></div>
       <div id="ship-banner"></div>
       <div id="install-banner"></div>
 
@@ -1880,6 +1881,7 @@ async function loadUserData() {
     : '';
   renderKyc(d.user);
   renderConnect(d.user);
+  renderSellBanner(d.user);
   _subCount = {};
   (d.subscriptions || []).forEach(x => { if (x.status === 'active' || x.status === 'past_due') _subCount[x.item_id] = (_subCount[x.item_id] || 0) + 1; });
   renderCols(cols, d.transactions);
@@ -2964,6 +2966,7 @@ function renderConnect(u) {
   const c = u && u.connect;
   if (!c || !c.enabled) { box.innerHTML = ''; return; }
   const a = c.account;
+  if (c.required) { renderConnectRequired(u, c, box); return; }
   if (a && a.ready) {
     box.innerHTML = '<div class="gbox" style="margin-bottom:.8rem;display:block"><b>⚡ Automatic payouts ' + (a.auto ? 'on' : 'paused') + '</b>' +
       '<div style="font-size:.78rem;margin-top:.3rem;line-height:1.5">' + (a.auto
@@ -2987,9 +2990,45 @@ function renderConnect(u) {
     '<button class="ba" id="cn-btn" onclick="startConnect()"' + (u.email_verified ? '' : ' disabled') + '>Set up automatic payouts</button>' +
     (u.email_verified ? '' : '<div style="font-size:.75rem;color:var(--ink3);margin-top:.4rem">Confirm your email address first.</div>') + '</div>';
 }
+// Connect on: creators must connect Stripe to sell; card payments go straight to their own Stripe account
+function renderSellBanner(u) {
+  const el = g('sell-banner'); if (!el) return;
+  const c = u && u.connect;
+  el.innerHTML = c && c.required && !c.can_sell
+    ? `<div class="wbox ship-banner" style="margin-bottom:1rem"><span>💳 <strong>Set up payouts to start selling.</strong> Buyers can’t pay your links until you connect Stripe.</span><button class="bxs" onclick="quickNav('p-wd')">Set up</button></div>`
+    : '';
+}
+function renderConnectRequired(u, c, box) {
+  const a = c.account;
+  if (a && a.ready) {
+    box.innerHTML = '<div class="gbox" style="margin-bottom:.8rem;display:block"><b>✅ You’re set up to get paid</b>' +
+      '<div style="font-size:.78rem;margin-top:.3rem;line-height:1.5">Card payments go straight to your Stripe account after the platform fee, and Stripe pays them into your bank on its schedule. Refunds and payout history are in your Stripe dashboard.</div>' +
+      '<div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem"><button class="bxs" onclick="openConnectDashboard(this)">Open Stripe dashboard</button></div></div>';
+    return;
+  }
+  if (a && !a.ready) {
+    box.innerHTML = '<div class="wbox" style="margin-bottom:.8rem;display:block"><b>💳 Finish setting up payouts to start selling</b>' +
+      '<div style="font-size:.78rem;margin-top:.3rem;line-height:1.5">Stripe still needs a few details (your ID and bank account). Until then, buyers can’t pay your links. If you just finished, Stripe may still be checking — refresh in a minute.</div>' +
+      '<div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem"><button class="ba" id="cn-btn" onclick="startConnect()">Continue setup</button><button class="bxs" onclick="refreshConnect(true)">Refresh</button></div></div>';
+    return;
+  }
+  const opts = Object.entries(c.countries).sort((x, y) => x[1].localeCompare(y[1])).map(([k, v]) => '<option value="' + k + '">' + esc(v) + '</option>').join('');
+  box.innerHTML = '<div class="fs" style="margin-bottom:.8rem"><h3 style="margin-bottom:.35rem">💳 Set up payouts to start selling</h3>' +
+    '<div style="font-size:.78rem;color:var(--ink2);line-height:1.5;margin-bottom:.7rem">To take payments, connect a free Stripe account (about 5 minutes: your ID and bank details). Buyers’ payments then go straight to you, minus the platform fee, and Stripe pays your bank automatically.</div>' +
+    '<div class="fg" style="max-width:280px"><label>Where do you live?</label><select id="cn-country" onchange="cnCountry()"><option value="">Choose your country…</option>' + opts + '<option value="OTHER">My country isn’t listed</option></select></div>' +
+    '<div class="ibox" id="cn-other" style="display:none;margin-bottom:.6rem">🌍 <span>Selling isn’t available in your country yet — Stripe doesn’t support payouts there. You can still post, follow creators and buy. We’ll let you know when it opens up.</span></div>' +
+    '<button class="ba" id="cn-btn" onclick="startConnect()"' + (u.email_verified ? '' : ' disabled') + '>Set up payouts</button>' +
+    (u.email_verified ? '' : '<div style="font-size:.75rem;color:var(--ink3);margin-top:.4rem">Confirm your email address first.</div>') + '</div>';
+}
+function cnCountry() {
+  const other = g('cn-country')?.value === 'OTHER';
+  if (g('cn-other')) g('cn-other').style.display = other ? '' : 'none';
+  if (g('cn-btn')) g('cn-btn').style.display = other ? 'none' : '';
+}
 async function startConnect() {
   const sel = g('cn-country');
   if (sel && !sel.value) { toast('Choose your country', 'er'); sel.focus(); return; }
+  if (sel && sel.value === 'OTHER') { cnCountry(); return; }
   const b = g('cn-btn'); if (b) { b.disabled = true; b.textContent = 'Opening Stripe…'; }
   try {
     const d = await api('POST', '/api/connect/start', { country: sel ? sel.value : undefined });
@@ -3001,7 +3040,8 @@ async function refreshConnect(announce) {
     const d = await api('GET', '/api/connect');
     if (currentUser) { currentUser.connect = d.connect; if (_dash) _dash.user.connect = d.connect; }
     renderConnect(currentUser);
-    if (announce && d.connect.account) toast(d.connect.account.ready ? 'Automatic payouts are on ✓' : 'Stripe still needs a few details', d.connect.account.ready ? 'ok' : 'er');
+    if (announce && d.connect.account) toast(d.connect.account.ready ? (d.connect.required ? 'You’re ready to take payments ✓' : 'Automatic payouts are on ✓') : 'Stripe still needs a few details', d.connect.account.ready ? 'ok' : 'er');
+    renderSellBanner(currentUser);
   } catch (e) {}
 }
 async function openConnectDashboard(btn) {
@@ -3315,6 +3355,7 @@ async function initCheckout(type, id) {
       ${item.note ? `<div class="desc">${esc(item.note)}</div>` : ''}
     </div>
     <div class="co-bd">
+      ${seller && seller.can_pay === false ? `<div class="ibox" style="margin-bottom:.9rem">⏳ <span>${seller.is_me ? 'You can’t take payments yet. Finish <strong>Set up payouts</strong> on your Withdraw page — it takes about 5 minutes.' : esc(business) + ' isn’t taking payments yet. Please check back soon.'}</span></div>` : ''}
       ${isCustomAmt ? `<button class="ba" id="co-confirm-btn" style="width:100%;margin-bottom:.9rem" onclick="confirmCustomAmt()">Confirm Amount &amp; Pay</button>` : ''}
       <div id="co-pay" style="${isCustomAmt ? 'display:none' : ''}">
         ${!isSub && !isCustomAmt ? '<div class="dc-row" id="co-dc-row"><button class="dc-link" onclick="showDiscount()">🏷️ Have a discount code?</button></div>' : ''}
@@ -3338,6 +3379,7 @@ async function initCheckout(type, id) {
       <button class="co-share" onclick="openShare(location.href, coCtx.item.name + ' — ' + coCtx.item.business, 'Share this link')">↗ Share this link</button>
     </div>`;
 
+  if (seller && seller.can_pay === false) { const pay = g('co-pay'), cb = g('co-confirm-btn'); if (pay) pay.style.display = 'none'; if (cb) cb.style.display = 'none'; return; }
   // Custom-amount links render buttons only after the payer confirms an amount
   if (!isCustomAmt) renderCheckoutButtons();
 }
