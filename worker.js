@@ -731,7 +731,7 @@ async function download(env, request, token) {
   if (t.status === "refunded") throw forbidden("This purchase was refunded, so the download is no longer available.");
   if (t.downloads >= MAX_DOWNLOADS) throw forbidden("This download link has been used too many times. Contact the seller for a new copy.");
   const f = await env.DB.prepare("SELECT name FROM files WHERE key = ?").bind(t.file_key).first();
-  const obj = env.MEDIA && await env.MEDIA.get(t.file_key);
+  const obj = env.MEDIA && await mediaGet(env, t.file_key);
   if (!obj || !f) throw notFound("The seller removed this file. Contact them for a copy.");
   if (request.method !== "HEAD") await env.DB.prepare("UPDATE transactions SET downloads = downloads + 1 WHERE id = ?").bind(t.id).run();
   return new Response(request.method === "HEAD" ? null : obj.body, {
@@ -1804,7 +1804,7 @@ async function upload(env, request) {
 async function serve(env, request, key) {
   if (!env.MEDIA || !MEDIA_KEY_RE.test(key)) throw notFound();
   const etag = request.headers.get("If-None-Match");
-  const obj = await env.MEDIA.get(key);
+  const obj = await mediaGet(env, key);
   if (!obj) throw notFound();
   const headers = {
     "Content-Type": TYPES[key.split(".").pop()],
@@ -1899,7 +1899,7 @@ async function previewPhoto(env, request, rest) {
   return sendPhoto(env, request, key, true);
 }
 async function sendPhoto(env, request, key, priv) {
-  const obj = await env.MEDIA.get(key);
+  const obj = await mediaGet(env, key);
   if (!obj) throw notFound();
   const headers = PHOTO_HEADERS(TYPES[key.split(".").pop()], obj.httpEtag, priv);
   if (request.headers.get("If-None-Match") === obj.httpEtag) return new Response(null, { status: 304, headers });
@@ -2162,6 +2162,58 @@ async function autoPayouts(env, ctx) {
       }
     }
   }
+}
+
+// src/move.js
+// Storage move (vycheckout-media -> galaxyvy-media): reads fall back to the old bucket, and the cron copies
+// anything still missing. Remove the MEDIA_OLD binding once the copy is done.
+async function mediaGet(env, key) {
+  const o = await env.MEDIA.get(key);
+  if (o || !env.MEDIA_OLD) return o;
+  return env.MEDIA_OLD.get(key);
+}
+async function copyOldMedia(env) {
+  if (!env.MEDIA_OLD) return;
+  let cursor, copied = 0;
+  do {
+    const page = await env.MEDIA_OLD.list({ cursor, limit: 500, include: ["httpMetadata", "customMetadata"] });
+    for (const o of page.objects) {
+      if (await env.MEDIA.head(o.key)) continue;
+      const src = await env.MEDIA_OLD.get(o.key);
+      if (!src) continue;
+      await env.MEDIA.put(o.key, src.body, { httpMetadata: src.httpMetadata, customMetadata: src.customMetadata });
+      if (++copied >= 200) return;
+    }
+    cursor = page.truncated ? page.cursor : void 0;
+  } while (cursor);
+}
+
+// One-time database move (vycheckout -> galaxyvy). Runs only while the new database is empty; safe to call again.
+async function moveDb(env) {
+  if (!env.DB_OLD) return { skipped: "no old database" };
+  const has = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'users'").first();
+  if (has.n) {
+    const u = await env.DB.prepare("SELECT COUNT(*) AS n FROM users").first();
+    if (u.n) return { skipped: "already moved", users: u.n };
+  }
+  const { results: objs } = await env.DB_OLD.prepare(
+    "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END"
+  ).all();
+  const tables = objs.filter((o) => o.type === "table");
+  for (const t of tables) await env.DB.prepare(t.sql.replace(/^CREATE TABLE\s+/i, "CREATE TABLE IF NOT EXISTS ")).run();
+  const stmts = [env.DB.prepare("PRAGMA defer_foreign_keys = on")];
+  const counts = {};
+  for (const t of tables) {
+    const { results: rows } = await env.DB_OLD.prepare(`SELECT * FROM "${t.name}"`).all();
+    counts[t.name] = rows.length;
+    for (const r of rows) {
+      const cols = Object.keys(r);
+      stmts.push(env.DB.prepare(`INSERT OR IGNORE INTO "${t.name}" (${cols.map((c) => `"${c}"`).join(",")}) VALUES (${cols.map(() => "?").join(",")})`).bind(...cols.map((c) => r[c])));
+    }
+  }
+  await env.DB.batch(stmts);
+  for (const o of objs.filter((o) => o.type !== "table")) await env.DB.prepare(o.sql.replace(/^CREATE (UNIQUE )?INDEX\s+/i, (m, u) => `CREATE ${u || ""}INDEX IF NOT EXISTS `)).run();
+  return { moved: counts };
 }
 
 // src/app.js
@@ -3337,6 +3389,7 @@ async function route(request, env, ctx) {
   const url = new URL(request.url);
   const p = url.pathname;
   const m = request.method;
+  if (m === "POST" && p === "/api/system/move-db") return json(await moveDb(env));
   if (m === "POST" && p === "/webhooks/paypal") return paypalWebhook(env, request, ctx);
   if (m === "POST" && p === "/webhooks/stripe") return stripeWebhook(env, request, ctx);
   if (p.startsWith("/api/v1/")) return apiV1(env, request, p);
@@ -3521,6 +3574,7 @@ var index_default = {
       await job("webhooks", () => retryDueWebhooks(env));
       await job("payouts", () => pollPayouts(env, ctx));
       await job("auto-payouts", () => autoPayouts(env, ctx));
+      await job("media-move", () => copyOldMedia(env));
       await job("digest", () => dailyDigest(env));
       await job("subscriptions", () => cleanupPending(env));
       await job("cleanup", async () => {

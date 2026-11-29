@@ -26,6 +26,12 @@
   "d1_databases": [
     {
       "binding": "DB",
+      "database_name": "galaxyvy",
+      "database_id": "f3269812-8080-4780-86ce-fa31e937398a"
+    },
+    // Old database, only read once to copy everything over; remove after the move
+    {
+      "binding": "DB_OLD",
       "database_name": "vycheckout",
       "database_id": "661f5894-af52-46b3-b857-0756e3f446f0"
     }
@@ -33,7 +39,9 @@
 
   // Photos on posts and profile pictures
   "r2_buckets": [
-    { "binding": "MEDIA", "bucket_name": "vycheckout-media" }
+    { "binding": "MEDIA", "bucket_name": "galaxyvy-media" },
+    // Old bucket, read-only fallback while files are copied over; remove when empty of work
+    { "binding": "MEDIA_OLD", "bucket_name": "vycheckout-media" }
   ],
 
   // Retries merchant webhooks and cleans up expired sessions every 5 minutes
