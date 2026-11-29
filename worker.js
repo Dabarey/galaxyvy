@@ -1842,6 +1842,14 @@ async function gateItems(env, viewer, views, ownerOf) {
   const ok = await fanOf(env, viewer, views.filter((v) => v.fans_only).map(ownerOf));
   return views.map((v) => v.fans_only && !ok.has(ownerOf(v)) ? lockedView(v) : v);
 }
+// owner.subscribed on posts whose seller has plans, so the feed can hide the Subscribe button for fans
+async function markSubscribed(env, viewer, views) {
+  if (!viewer) return views;
+  const ids = views.filter((v) => v.owner && v.owner.plans).map((v) => v.owner.id);
+  if (!ids.length) return views;
+  const ok = await fanOf(env, viewer, ids);
+  return views.map((v) => v.owner && ok.has(v.owner.id) ? { ...v, owner: { ...v.owner, subscribed: true } } : v);
+}
 async function canSeeItem(env, viewer, item) {
   if (!item.fans_only) return true;
   return (await fanOf(env, viewer, [item.user_id])).has(item.user_id);
@@ -1891,6 +1899,7 @@ async function sendPhoto(env, request, key, priv) {
 // src/app.js
 var CYCLES2 = ["WEEKLY", "MONTHLY", "QUARTERLY", "ANNUALLY"];
 var MAX_ITEMS_PER_USER = 1e3;
+var MAX_POSTS_PER_USER = 100;
 function minWithdraw(env, method, currency) {
   const base2 = method === "paypal" ? parseFloat(env.MIN_WITHDRAW_PAYPAL || "100") : parseFloat(env.MIN_WITHDRAW_BANK || "500");
   return isZeroDecimal(currency) ? base2 * 100 : base2;
@@ -2095,11 +2104,13 @@ async function createPost(env, userId, b) {
   const image_key = b.image_key ? await ownedKey(env, userId, b.image_key, "post", POST_KEY_RE) : null;
   if (!image_key && !caption) throw bad("Add a photo or write a caption");
   const fans_only = !!b.fans_only;
-  const [count, plans] = await env.DB.batch([
+  const [count, plans, posts] = await env.DB.batch([
     env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ? AND deleted_at IS NULL").bind(userId),
-    env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ? AND type = 'sub' AND deleted_at IS NULL").bind(userId)
+    env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ? AND type = 'sub' AND deleted_at IS NULL").bind(userId),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ? AND is_post = 1 AND deleted_at IS NULL").bind(userId)
   ]);
   if (count.results[0].n >= MAX_ITEMS_PER_USER) throw bad("You have reached the item limit. Delete some old items first.");
+  if (posts.results[0].n >= MAX_POSTS_PER_USER) throw bad(`You can have up to ${MAX_POSTS_PER_USER} posts. Delete an old post to add a new one.`, "post_limit");
   if (fans_only && !plans.results[0].n) throw bad("Create a subscription plan first, so fans have a way to subscribe.", "no_plan");
   const used = await env.DB.prepare("SELECT 1 FROM items WHERE image_key = ?").bind(image_key || "").first();
   if (used) throw bad("That photo is already used in another post. Please upload it again.");
@@ -2239,10 +2250,14 @@ var ownerView = (r) => ({
   avatar: r.owner_avatar,
   avatar_url: mediaUrl(r.owner_avatar_key),
   ref_code: r.owner_ref,
-  username: r.owner_username || null
+  username: r.owner_username || null,
+  plans: r.owner_plans || 0,
+  plan_id: r.owner_plan || null
 });
 var OWNER_COLS = `o.business_name AS owner_business, o.full_name AS owner_name, o.avatar AS owner_avatar,
-  o.avatar_key AS owner_avatar_key, o.ref_code AS owner_ref, o.username AS owner_username`;
+  o.avatar_key AS owner_avatar_key, o.ref_code AS owner_ref, o.username AS owner_username,
+  (SELECT COUNT(*) FROM items WHERE user_id = o.id AND type = 'sub' AND deleted_at IS NULL) AS owner_plans,
+  (SELECT id FROM items WHERE user_id = o.id AND type = 'sub' AND deleted_at IS NULL ORDER BY amount_minor LIMIT 1) AS owner_plan`;
 var postView = (r) => ({ ...itemView(r), source: void 0, note: void 0, owner: ownerView(r) });
 var PAGE = 20;
 async function feed(env, request) {
@@ -2258,7 +2273,7 @@ async function feed(env, request) {
        ORDER BY i.created_at DESC LIMIT ?`
     ).bind(u.id, before, nowIso(), PAGE)
   ]);
-  const items = await gateItems(env, u, await socialCounts(env, rows.results.map(postView), u.id), (v) => v.owner.id);
+  const items = await markSubscribed(env, u, await gateItems(env, u, await socialCounts(env, rows.results.map(postView), u.id), (v) => v.owner.id));
   return json({
     following_count: following.results[0].n,
     items,
@@ -2281,7 +2296,7 @@ async function explore(env, request) {
      ) WHERE rn <= 2
      ORDER BY sales DESC, created_at DESC LIMIT ?3 OFFSET ?4`
   ).bind(since, viewer?.id || "", PAGE, page2 * PAGE).all();
-  return json({ items: await gateItems(env, viewer, await socialCounts(env, results.map(postView), viewer?.id), (v) => v.owner.id), next: results.length === PAGE ? page2 + 1 : null });
+  return json({ items: await markSubscribed(env, viewer, await gateItems(env, viewer, await socialCounts(env, results.map(postView), viewer?.id), (v) => v.owner.id)), next: results.length === PAGE ? page2 + 1 : null });
 }
 async function suggested(env, request) {
   const viewer = await getSessionUser(env, request);
@@ -2311,7 +2326,9 @@ async function publicItem(env, request, id) {
     env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ? AND following_id = ?").bind(viewer?.id || "", i.user_id)
   ]);
   const [item] = await gateItems(env, viewer, [{ ...itemView(i), source: void 0 }], () => i.user_id);
-  const fanStuff = i.is_post ? { plans: i.fans_only ? await plansOf(env, i.user_id) : [], can_view: !item.locked, viewer_email_verified: viewer ? !!viewer.email_verified : null } : {};
+  const sellerPlans = await plansOf(env, i.user_id);
+  const isFan = viewer && viewer.id !== i.user_id && sellerPlans.length ? (await fanOf(env, viewer, [i.user_id])).has(i.user_id) : false;
+  const fanStuff = i.is_post ? { plans: i.fans_only ? sellerPlans : [], can_view: !item.locked, viewer_email_verified: viewer ? !!viewer.email_verified : null } : {};
   return json({
     item,
     ...fanStuff,
@@ -2325,7 +2342,10 @@ async function publicItem(env, request, id) {
       username: i.username || null,
       followers: followers.results[0].n,
       is_following: !!isFollowing.results[0].n,
-      is_me: viewer?.id === i.user_id
+      is_me: viewer?.id === i.user_id,
+      plans: sellerPlans.length,
+      plan_id: sellerPlans[0]?.id || null,
+      is_subscriber: isFan
     }
   });
 }

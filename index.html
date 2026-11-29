@@ -432,6 +432,15 @@ tbody tr:hover td{background:var(--bg);}
 .wall-biz:hover{color:var(--acc);}
 .wall-time{font-size:.68rem;color:var(--ink3);}
 .wall-follow-btn{font-size:.7rem;font-weight:600;padding:.28rem .7rem;border-radius:12px;border:1.5px solid var(--acc);color:var(--acc);background:transparent;cursor:pointer;transition:all .15s;white-space:nowrap;}
+.wall-sub-sm{font-size:.7rem;font-weight:700;padding:.28rem .7rem;border-radius:12px;border:none;color:#fff;background:linear-gradient(135deg,#7c3aed,#db2777);cursor:pointer;white-space:nowrap;margin-left:.35rem;}
+.ig-sub-btn{flex:1;padding:.6rem;border:none;border-radius:8px;font-size:.82rem;font-weight:700;cursor:pointer;color:#fff;background:linear-gradient(135deg,#7c3aed,#db2777);}
+.ig-sub-btn.on{background:#f3e8ff;color:#6d28d9;cursor:default;}
+.co-sub{flex-shrink:0;font-size:.74rem;font-weight:700;padding:.38rem .75rem;border-radius:8px;border:none;background:linear-gradient(135deg,#7c3aed,#db2777);color:#fff;cursor:pointer;font-family:inherit;margin-left:.35rem;}
+.co-btns{display:flex;gap:.35rem;flex-shrink:0;}
+.co-btns .co-sub{margin-left:0;}
+.co-seller{flex-wrap:wrap;}
+@media(max-width:480px){.co-btns:has(.co-sub){flex-basis:100%;}.co-btns:has(.co-sub) > *{flex:1;text-align:center;padding:.5rem;}}
+.co-sub.on{background:transparent;border:1.5px solid rgba(255,255,255,.4);cursor:default;}
 .wall-follow-btn.following{background:var(--surf);border-color:var(--bord);color:var(--ink3);}
 .wall-follow-btn:hover{background:var(--acc);color:#fff;border-color:var(--acc);}
 .wall-follow-btn.following:hover{background:var(--red);color:#fff;border-color:var(--red);}
@@ -1509,7 +1518,7 @@ async function renderUserDash() {
           <div class="photo-hint" id="np-hint"></div></div>
         <button class="ba" id="np-btn" onclick="createPost()">Post</button>
       </div>
-      <div class="mt2 sh2"><h3>Your posts</h3></div>
+      <div class="mt2 sh2"><h3>Your posts <span id="posts-n" style="font-weight:500;color:var(--ink3);font-size:.8rem"></span></h3></div>
       <div class="posts-g" id="posts-g"></div>
     </div>
     <!-- NEW COLLECTION -->
@@ -1962,6 +1971,14 @@ function postVisual(item, priceClass) {
   }
   return frag;
 }
+// Where "⭐ Subscribe" goes: straight to the plan if the seller has one, else their profile to choose
+function subscribeTarget(o) { return o.plans === 1 && o.plan_id ? coUrl('sub', o.plan_id) : profPath(o) + (o.plans ? '#plans' : ''); }
+function subscribeButton(o) {
+  const b = document.createElement('button');
+  b.className = 'wall-sub-sm'; b.textContent = '⭐ Subscribe';
+  b.onclick = function(e) { e.stopPropagation(); location.href = subscribeTarget(o); };
+  return b;
+}
 function followButton(ownerId) {
   const b = document.createElement('button');
   const on = !!_wallFollowing[ownerId];
@@ -1992,7 +2009,9 @@ function renderPost(item, showFollow) {
   time.className = 'wall-time'; time.textContent = fd(item.created_at);
   meta.appendChild(biz); meta.appendChild(time);
   head.appendChild(meta);
-  if (showFollow && owner.id !== (currentUser && currentUser.id)) head.appendChild(followButton(owner.id));
+  const notMe = owner.id !== (currentUser && currentUser.id);
+  if (showFollow && notMe) head.appendChild(followButton(owner.id));
+  if (notMe && owner.plans && !owner.subscribed) head.appendChild(subscribeButton(owner));
 
   const media = document.createElement('div');
   media.className = 'post-media';
@@ -3201,6 +3220,7 @@ async function createPost() {
   if (!currentUser) { toast('Please log in first', 'er'); return; }
   const desc = gi('np-d'), photo = _photo.np;
   if (!photo && !desc) { toast('Add a photo or write a caption', 'er'); return; }
+  if ((_dash?.items || []).filter(i => i.is_post).length >= 100) { toast('You can have up to 100 posts. Delete an old post to add a new one.', 'er'); return; }
   const btn = g('np-btn'); btn.disabled = true; btn.textContent = 'Posting…';
   try {
     await api('POST', '/api/items', { post: true, type: 'col', description: desc, image_key: photo ? photo.key : null, fans_only: g('np-fans').checked });
@@ -3212,6 +3232,7 @@ async function createPost() {
 }
 function renderPosts(posts) {
   const g2 = g('posts-g'); if (!g2) return;
+  if (g('posts-n')) g('posts-n').textContent = posts.length + ' / 100';
   npHint();
   if (!posts.length) { g2.innerHTML = empt('📸', 'No posts yet.'); return; }
   g2.innerHTML = '';
@@ -3317,7 +3338,8 @@ function coSellerHtml(s) {
   return `<div class="co-seller">
       <a class="co-seller-av" href="${prof}">${s.avatar_url ? `<img src="${esc(s.avatar_url)}" alt="">` : esc(s.avatar || '👤')}</a>
       <a class="co-seller-txt" href="${prof}"><b>${esc(s.name)}</b><span id="co-followers">${followers} · View profile</span></a>
-      ${s.is_me ? '' : `<button class="co-follow${s.is_following ? ' on' : ''}" id="co-follow" onclick="coToggleFollow()">${s.is_following ? 'Following' : 'Follow'}</button>`}
+      <div class="co-btns">${s.is_me ? '' : `<button class="co-follow${s.is_following ? ' on' : ''}" id="co-follow" onclick="coToggleFollow()">${s.is_following ? 'Following' : 'Follow'}</button>`}
+      ${s.is_me || !s.plans || (coCtx && coCtx.type === 'sub') ? '' : (s.is_subscriber ? '<span class="co-sub on">⭐ Subscribed</span>' : `<button class="co-sub" onclick="location.href=subscribeTarget(coCtx.seller)">⭐ Subscribe</button>`)}</div>
     </div>`;
 }
 async function coToggleFollow() {
@@ -4436,6 +4458,19 @@ async function initProfile(refCode) {
     followBtn.onclick = function() { showView('signup'); };
   }
 
+  // ⭐ Subscribe next to Follow when the seller has paid plans
+  const oldSub = document.getElementById('ig-sub-btn'); if (oldSub) oldSub.remove();
+  if (!d.is_me && (d.plans || []).length) {
+    const sb = document.createElement('button');
+    sb.id = 'ig-sub-btn';
+    sb.className = 'ig-sub-btn' + (d.is_subscriber ? ' on' : '');
+    sb.textContent = d.is_subscriber ? '⭐ Subscribed' : '⭐ Subscribe';
+    if (!d.is_subscriber) sb.onclick = function() {
+      if (d.plans.length === 1) location.href = coUrl('sub', d.plans[0].id);
+      else document.getElementById('ig-subs')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    followBtn.after(sb);
+  }
   const subsEl = document.getElementById('ig-subs');
   if (subsEl) {
     const plans = d.plans || [];
@@ -4443,6 +4478,7 @@ async function initProfile(refCode) {
     else if (d.is_subscriber) subsEl.innerHTML = '<span class="ig-fan-on">⭐ You’re subscribed</span>';
     else subsEl.innerHTML = '<div class="ig-subs">' + (d.locked_posts ? '<div style="font-size:.8rem;font-weight:700">🔒 ' + d.locked_posts + ' subscriber-only post' + (d.locked_posts === 1 ? '' : 's') + '</div>' : '') + fanPlansHtml(plans) + (d.locked_posts ? fanLoginHint(null) : '') + '</div>';
   }
+  if (location.hash === '#plans') setTimeout(function() { document.getElementById('ig-subs')?.scrollIntoView({ block: 'center' }); }, 200);
   const grid = document.getElementById('ig-grid');
   grid.innerHTML = '';
   if (items.length === 0) {
