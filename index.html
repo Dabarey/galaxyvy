@@ -825,7 +825,7 @@ tbody tr:hover td{background:var(--bg);}
   <div class="logo" onclick="goHome()"><span class="logo-dot"></span>GalaxyVy</div>
   <div class="nav-r">
     <button type="button" class="nav-nm hidden" id="nav-nm" onclick="openMyProfile()" title="View my profile"></button>
-    <button class="nb hidden" id="n-dash" onclick="showView('dash')">Dashboard</button>
+    <button class="nb hidden" id="n-dash" onclick="dashHome()">Dashboard</button>
     <button class="nb" id="n-login" onclick="showView('login')">Login</button>
     <button class="nb p" id="n-signup" onclick="showView('signup')">Get Started</button>
     <button class="nb hidden" id="n-out" onclick="doLogout()">Logout</button>
@@ -4053,6 +4053,16 @@ async function loadAdminStats() {
 // ═══════════════════════════════════════════════
 // PANEL SWITCHING
 // ═══════════════════════════════════════════════
+// Top "Dashboard" button: open the dashboard on its Home page (admins: their first page)
+function dashHome() {
+  showView('dash');
+  if (!g('p-home')) return;
+  spU('p-home', document.querySelector(`#dash-sb .sbb[onclick*="'p-home'"]`));
+  document.querySelectorAll('.mnb').forEach(b => b.classList.remove('active'));
+  g('mn-home')?.classList.add('active');
+  g('fin-menu')?.querySelectorAll('button').forEach(x => x.classList.remove('on'));
+  window.scrollTo(0, 0);
+}
 function spU(id, btn) {
   document.querySelectorAll('#dash-dm .panel').forEach(p => p.classList.remove('active'));
   g(id)?.classList.add('active');
