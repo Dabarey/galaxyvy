@@ -2182,10 +2182,11 @@ async function copyOldMedia(env) {
       const src = await env.MEDIA_OLD.get(o.key);
       if (!src) continue;
       await env.MEDIA.put(o.key, src.body, { httpMetadata: src.httpMetadata, customMetadata: src.customMetadata });
-      if (++copied >= 200) return;
+      if (++copied >= 200) return { copied, more: true };
     }
     cursor = page.truncated ? page.cursor : void 0;
   } while (cursor);
+  return { copied, more: false };
 }
 
 // One-time database move (vycheckout -> galaxyvy). Runs only while the new database is empty; safe to call again.
@@ -3389,7 +3390,7 @@ async function route(request, env, ctx) {
   const url = new URL(request.url);
   const p = url.pathname;
   const m = request.method;
-  if (m === "POST" && p === "/api/system/move-db") return json(await moveDb(env));
+  if (m === "POST" && p === "/api/system/move-db") return json({ db: await moveDb(env), media: await copyOldMedia(env) });
   if (m === "POST" && p === "/webhooks/paypal") return paypalWebhook(env, request, ctx);
   if (m === "POST" && p === "/webhooks/stripe") return stripeWebhook(env, request, ctx);
   if (p.startsWith("/api/v1/")) return apiV1(env, request, p);
