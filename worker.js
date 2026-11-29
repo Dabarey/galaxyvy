@@ -224,7 +224,7 @@ ${text}`);
     const res = await fetch(env.RESEND_API_URL || "https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: env.EMAIL_FROM || "GalaxyVy <noreply@example.com>", to: [to], subject, text, html })
+      body: JSON.stringify({ from: env.EMAIL_FROM || "GalaxyVy <noreply@example.com>", to: [to], subject, text, html, ...env.EMAIL_REPLY_TO ? { reply_to: env.EMAIL_REPLY_TO } : {} })
     });
     if (!res.ok) console.error("Resend error", res.status, await res.text());
     return res.ok;
