@@ -57,6 +57,9 @@
     "NEW_ACCOUNT_DAYS": "30",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGSoLdQnMghQQryJ",
     // Identity check (Stripe Identity) before the first withdrawal. "0" turns it off.
-    "KYC_REQUIRED": "1"
+    "KYC_REQUIRED": "1",
+    // Automatic payouts with Stripe Connect. "1" once Connect is set up in the Stripe Dashboard.
+    "CONNECT_ENABLED": "0",
+    "MIN_AUTO_PAYOUT": "10"
   }
 }

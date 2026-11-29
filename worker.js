@@ -382,7 +382,8 @@ function selfView(env, u) {
     has_google: !!u.google_sub,
     notify_sales: u.notify_sales == null ? true : !!u.notify_sales,
     kyc: kycView(u),
-    kyc_required: kycRequired(env)
+    kyc_required: kycRequired(env),
+    connect: connectView(env, u)
   };
 }
 async function createSession(env, userId) {
@@ -1998,6 +1999,163 @@ async function adminSetKyc(env, request, id) {
   return json({ ok: true });
 }
 
+// src/connect.js
+// Automatic payouts with Stripe Connect (Express). Sellers in supported countries connect a Stripe account once;
+// every few minutes their available balance is transferred to it, and Stripe pays their bank on its own schedule.
+// Everyone else keeps using the Withdraw form (PayPal / bank, approved by the admin).
+var CONNECT_COUNTRIES = {
+  US: "United States", GB: "United Kingdom", CA: "Canada", CH: "Switzerland",
+  AT: "Austria", BE: "Belgium", BG: "Bulgaria", HR: "Croatia", CY: "Cyprus", CZ: "Czech Republic", DK: "Denmark",
+  EE: "Estonia", FI: "Finland", FR: "France", DE: "Germany", GR: "Greece", HU: "Hungary", IE: "Ireland", IT: "Italy",
+  LV: "Latvia", LI: "Liechtenstein", LT: "Lithuania", LU: "Luxembourg", MT: "Malta", NL: "Netherlands", NO: "Norway",
+  PL: "Poland", PT: "Portugal", RO: "Romania", SK: "Slovakia", SI: "Slovenia", ES: "Spain", SE: "Sweden", IS: "Iceland"
+};
+var connectOn = (env) => env.CONNECT_ENABLED === "1";
+var minAutoPayout = (env, currency) => toMinor(parseFloat(env.MIN_AUTO_PAYOUT || "10") * (isZeroDecimal(currency) ? 100 : 1), currency);
+var connectView = (env, u) => ({
+  enabled: connectOn(env),
+  countries: CONNECT_COUNTRIES,
+  account: u.stripe_account_id ? {
+    country: u.stripe_account_country,
+    ready: !!u.stripe_payouts_ready,
+    auto: !!u.auto_payout,
+    error: u.auto_payout_error || null
+  } : null,
+  min: parseFloat(env.MIN_AUTO_PAYOUT || "10")
+});
+// Ready = Stripe lets us transfer to it and it can be paid out to a bank
+async function syncConnect(env, u) {
+  if (!u.stripe_account_id) return u;
+  const r = await stripe(env, `/v1/accounts/${u.stripe_account_id}`);
+  if (!r.ok) return u;
+  const a = r.data;
+  const ready = a.capabilities?.transfers === "active" && a.payouts_enabled ? 1 : 0;
+  if (ready !== u.stripe_payouts_ready || a.country !== u.stripe_account_country) {
+    await env.DB.prepare("UPDATE users SET stripe_payouts_ready = ?, stripe_account_country = ? WHERE id = ?").bind(ready, a.country, u.id).run();
+    u = { ...u, stripe_payouts_ready: ready, stripe_account_country: a.country };
+  }
+  return u;
+}
+async function connectStatus(env, request) {
+  let u = await requireUser(env, request);
+  if (connectOn(env)) u = await syncConnect(env, u);
+  return json({ connect: connectView(env, u) });
+}
+async function connectStart(env, request) {
+  const u = await requireUser(env, request);
+  if (!connectOn(env)) throw new HttpError(503, "Automatic payouts aren't available yet.", "connect_off");
+  if (!u.email_verified) throw forbidden("Confirm your email address first. Check your inbox for the link.");
+  await rateLimit(env, `connect:${u.id}`, 10, 864e5);
+  const b = await readJson(request);
+  const base2 = appUrl(env, request);
+  let acct = u.stripe_account_id;
+  if (!acct) {
+    const country = String(b.country || "").toUpperCase();
+    if (!CONNECT_COUNTRIES[country]) throw bad("Automatic payouts aren't available in that country. Use PayPal or bank transfer below.", "country_unsupported");
+    const r = await stripe(env, "/v1/accounts", {
+      method: "POST",
+      idempotencyKey: `connect-${u.id}-${country}`,
+      form: {
+        type: "express",
+        country,
+        email: u.email,
+        "capabilities[transfers][requested]": "true",
+        "capabilities[card_payments][requested]": "true",
+        "business_profile[url]": `${base2}/${u.username || ""}`.replace(/\/$/, ""),
+        "business_profile[product_description]": "Sells products and services to buyers through VyCheckout payment links",
+        "metadata[user_id]": u.id
+      }
+    });
+    if (!r.ok) {
+      console.error("stripe connect create", r.status, JSON.stringify(r.data?.error));
+      await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('connect_last_error', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+        .bind(`${nowIso()} ${r.status} ${String(r.data?.error?.code || "")} ${String(r.data?.error?.message || "").slice(0, 400)}`).run().catch(() => {});
+      throw new HttpError(503, "Automatic payouts can't be set up right now. Please try again later or contact support.", "connect_unavailable");
+    }
+    acct = r.data.id;
+    await env.DB.prepare("UPDATE users SET stripe_account_id = ?, stripe_account_country = ?, stripe_payouts_ready = 0, auto_payout = 1 WHERE id = ? AND stripe_account_id IS NULL")
+      .bind(acct, country, u.id).run();
+  }
+  const link = await stripe(env, "/v1/account_links", {
+    method: "POST",
+    form: { account: acct, type: "account_onboarding", refresh_url: `${base2}/?connect=refresh`, return_url: `${base2}/?connect=done` }
+  });
+  if (!link.ok || !link.data?.url) {
+    console.error("stripe account link", link.status, JSON.stringify(link.data?.error));
+    throw new HttpError(503, "Automatic payouts can't be set up right now. Please try again later or contact support.", "connect_unavailable");
+  }
+  return json({ url: link.data.url });
+}
+// The seller's own Stripe Express dashboard (bank account, payout history)
+async function connectDashboard(env, request) {
+  const u = await requireUser(env, request);
+  if (!u.stripe_account_id) throw notFound("Set up automatic payouts first");
+  const r = await stripe(env, `/v1/accounts/${u.stripe_account_id}/login_links`, { method: "POST" });
+  if (!r.ok || !r.data?.url) throw new HttpError(503, "Couldn't open your Stripe dashboard. Finish setting up payouts first.", "connect_unavailable");
+  return json({ url: r.data.url });
+}
+async function connectSettings(env, request) {
+  const u = await requireUser(env, request);
+  const b = await readJson(request);
+  await env.DB.prepare("UPDATE users SET auto_payout = ?, auto_payout_error = NULL WHERE id = ?").bind(b.auto ? 1 : 0, u.id).run();
+  return json({ ok: true, auto: !!b.auto });
+}
+// Cron: move each ready seller's available balance to their Stripe account
+async function autoPayouts(env, ctx) {
+  if (!connectOn(env) || !env.STRIPE_SECRET_KEY) return;
+  const dayAgo = new Date(Date.now() - 864e5).toISOString();
+  const { results: sellers } = await env.DB.prepare(
+    `SELECT * FROM users WHERE stripe_account_id IS NOT NULL AND stripe_payouts_ready = 1 AND auto_payout = 1
+       AND suspended = 0 AND deleted_at IS NULL AND email_verified = 1
+       AND (auto_payout_error_at IS NULL OR auto_payout_error_at < ?) LIMIT 50`
+  ).bind(dayAgo).all();
+  if (!sellers.length) return;
+  const bal = await stripe(env, "/v1/balance");
+  if (!bal.ok) { console.error("stripe balance", bal.status); return; }
+  const platform = {};
+  for (const x of bal.data.available || []) platform[x.currency.toUpperCase()] = x.amount;
+  const now = nowIso();
+  for (const u of sellers) {
+    const { results } = await env.DB.prepare(AVAILABLE_SQL).bind(u.id, now).all();
+    for (const row of results) {
+      const cur = row.currency, amount = row.total;
+      if (!(amount >= minAutoPayout(env, cur))) continue;
+      // Wait until the platform's Stripe balance in this currency can cover it (PayPal sales, settlement timing)
+      if ((platform[cur] || 0) < amount) continue;
+      const id = newId();
+      const ins = await env.DB.prepare(
+        `INSERT INTO withdrawals (id, user_id, currency, amount_minor, method, destination, country, notes, status, updated_at)
+         SELECT ?1, ?2, ?3, ?4, 'Stripe', ?5, ?6, 'Automatic payout', 'approved', ?7
+         WHERE (SELECT COALESCE(SUM(amount_minor), 0) FROM ledger WHERE user_id = ?2 AND currency = ?3 AND (available_at IS NULL OR available_at <= ?7))
+             - (SELECT COALESCE(SUM(amount_minor), 0) FROM withdrawals WHERE user_id = ?2 AND currency = ?3 AND status != 'rejected') >= ?4`
+      ).bind(id, u.id, cur, amount, u.stripe_account_id, u.stripe_account_country || "Stripe", now).run();
+      if (!ins.meta.changes) continue;
+      const t = await stripe(env, "/v1/transfers", {
+        method: "POST",
+        idempotencyKey: `wd-${id}`,
+        form: { amount: String(amount), currency: cur.toLowerCase(), destination: u.stripe_account_id, "metadata[withdrawal_id]": id, "metadata[user_id]": u.id, description: "VyCheckout payout" }
+      });
+      if (t.ok && t.data?.id) {
+        platform[cur] -= amount;
+        await env.DB.prepare("UPDATE withdrawals SET status = 'completed', payout_batch_id = ?, payout_status = 'SUCCESS', updated_at = ? WHERE id = ?").bind(t.data.id, nowIso(), id).run();
+        ctx?.waitUntil?.(sendEmail(env, {
+          to: u.email,
+          subject: `Payout sent: ${money(amount, cur)}`,
+          text: `We sent ${money(amount, cur)} to your Stripe account. Stripe pays it into your bank on your payout schedule (usually within a few business days).`
+        }));
+      } else {
+        const msg = String(t.data?.error?.message || `Stripe error ${t.status}`).slice(0, 300);
+        console.error("auto payout", u.id, msg);
+        await env.DB.batch([
+          env.DB.prepare("UPDATE withdrawals SET status = 'rejected', admin_note = ?, payout_status = 'FAILED', updated_at = ? WHERE id = ?").bind(`Automatic payout failed: ${msg}`, nowIso(), id),
+          env.DB.prepare("UPDATE users SET auto_payout_error = ?, auto_payout_error_at = ? WHERE id = ?").bind(msg, nowIso(), u.id)
+        ]);
+        if (/capabilit|payouts|not enabled|restricted/i.test(msg)) await syncConnect(env, u);
+      }
+    }
+  }
+}
+
 // src/app.js
 var CYCLES2 = ["WEEKLY", "MONTHLY", "QUARTERLY", "ANNUALLY"];
 var MAX_ITEMS_PER_USER = 1e3;
@@ -2264,7 +2422,7 @@ var BANK_FIELDS = ["holder", "routing", "account", "type", "sort", "iban", "bic"
 async function requestWithdrawal(env, request, ctx) {
   const u = await requireUser(env, request);
   if (!u.email_verified) throw forbidden("Confirm your email address before withdrawing. Check your inbox for the link.");
-  if (kycRequired(env) && u.kyc_status !== "verified") throw new HttpError(403, "Verify your identity before your first withdrawal. Tap “Verify identity” on the Withdraw page.", "kyc_required");
+  if (kycRequired(env) && u.kyc_status !== "verified" && !u.stripe_payouts_ready) throw new HttpError(403, "Verify your identity before your first withdrawal. Tap “Verify identity” on the Withdraw page.", "kyc_required");
   await rateLimit(env, `wd:${u.id}`, 5, 36e5);
   const b = await readJson(request);
   const currency = cleanCurrency(b.currency);
@@ -2995,7 +3153,7 @@ async function metaFor(env, url) {
     }
     return { ...HOME, title: "Profile not found | VyCheckout", image: b + "/og.png", url: b + "/", noindex: true };
   }
-  const priv = ["reset", "verify", "cancel_sub", "ref", "kyc"].some((k) => url.searchParams.has(k));
+  const priv = ["reset", "verify", "cancel_sub", "ref", "kyc", "connect"].some((k) => url.searchParams.has(k));
   return { ...HOME, image: b + "/og.png", bigImage: true, url: b + "/", type: "website", noindex: priv };
 }
 function tags(m) {
@@ -3205,6 +3363,14 @@ async function route(request, env, ctx) {
       return uploadFile(env, request);
     case "GET /api/username":
       return usernameAvailable(env, request);
+    case "GET /api/connect":
+      return connectStatus(env, request);
+    case "POST /api/connect/start":
+      return connectStart(env, request);
+    case "POST /api/connect/dashboard":
+      return connectDashboard(env, request);
+    case "PATCH /api/connect":
+      return connectSettings(env, request);
     case "GET /api/kyc":
       return kycStatus(env, request);
     case "POST /api/kyc/start":
@@ -3340,6 +3506,7 @@ var index_default = {
     ctx.waitUntil((async () => {
       await job("webhooks", () => retryDueWebhooks(env));
       await job("payouts", () => pollPayouts(env, ctx));
+      await job("auto-payouts", () => autoPayouts(env, ctx));
       await job("digest", () => dailyDigest(env));
       await job("subscriptions", () => cleanupPending(env));
       await job("cleanup", async () => {
