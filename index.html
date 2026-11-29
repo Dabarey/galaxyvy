@@ -1207,9 +1207,8 @@ async function loadConfig() {
 function feeNote(prefix) {
   const el = g(prefix + '-fee'); if (!el) return;
   const amt = parseFloat(gi(prefix + '-a')), cur = gi(prefix + '-c') || 'USD';
-  el.textContent = amt > 0
-    ? 'You receive ' + fmtAmt(amt * (100 - CFG.fee_pct) / 100, cur) + ' per payment after the ' + CFG.fee_pct + '% platform fee.'
-    : 'GalaxyVy keeps ' + CFG.fee_pct + '% of each payment.';
+  // Hidden by request: no "You receive X after the fee" line under the amount
+  el.textContent = ''; el.style.display = 'none';
 }
 
 const CURS = {
