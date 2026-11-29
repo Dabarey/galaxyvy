@@ -2596,34 +2596,40 @@ async function explore(env, request) {
   const viewer = await getSessionUser(env, request);
   const page2 = Math.min(Math.max(parseInt(new URL(request.url).searchParams.get("page") || "0", 10) || 0, 0), 20);
   const since = new Date(Date.now() - 30 * 864e5).toISOString();
-  const { results } = await env.DB.prepare(
+  const fresh = new Date(Date.now() - 14 * 864e5).toISOString();
+  // Discover = people you don't follow yet. New accounts (joined in the last 14 days) and new posts come first.
+  const run = (hideFollowed) => env.DB.prepare(
     `SELECT * FROM (
-       SELECT i.*, ${OWNER_COLS}, COALESCE(s.n, 0) AS sales,
-              ROW_NUMBER() OVER (PARTITION BY i.user_id ORDER BY COALESCE(s.n, 0) DESC, i.created_at DESC) AS rn
+       SELECT i.*, ${OWNER_COLS}, COALESCE(s.n, 0) AS sales, (o.created_at > ?5) AS new_owner,
+              ROW_NUMBER() OVER (PARTITION BY i.user_id ORDER BY i.created_at DESC) AS rn
        FROM items i JOIN users o ON o.id = i.user_id
        LEFT JOIN (SELECT item_id, COUNT(*) AS n FROM transactions WHERE status = 'succeeded' AND created_at > ?1 GROUP BY item_id) s
               ON s.item_id = i.id
        WHERE (i.type = 'col' OR (i.type = 'sub' AND i.is_private = 0 AND i.hidden = 0 AND i.profile_plan = 0)) AND i.image_key IS NOT NULL AND i.deleted_at IS NULL
          AND o.suspended = 0 AND o.deleted_at IS NULL AND i.user_id != ?2
+         ${hideFollowed ? "AND NOT EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ?2 AND f.following_id = i.user_id)" : ""}
      ) WHERE rn <= 2
-     ORDER BY sales DESC, created_at DESC LIMIT ?3 OFFSET ?4`
-  ).bind(since, viewer?.id || "", PAGE, page2 * PAGE).all();
+     ORDER BY rn ASC, new_owner DESC, (created_at > ?5) DESC, sales DESC, created_at DESC LIMIT ?3 OFFSET ?4`
+  ).bind(since, viewer?.id || "", PAGE, page2 * PAGE, fresh).all();
+  let { results } = await run(!!viewer);
+  // Following everyone already? Show everything rather than an empty page.
+  if (viewer && !results.length && page2 === 0) ({ results } = await run(false));
   return json({ items: await markSubscribed(env, viewer, await gateItems(env, viewer, await socialCounts(env, results.map(postView), viewer?.id), (v) => v.owner.id)), next: results.length === PAGE ? page2 + 1 : null });
 }
 async function suggested(env, request) {
   const viewer = await getSessionUser(env, request);
   const { results } = await env.DB.prepare(
-    `SELECT o.id AS user_id, ${OWNER_COLS}, o.bio,
+    `SELECT o.id AS user_id, ${OWNER_COLS}, o.bio, o.created_at AS joined,
        (SELECT COUNT(*) FROM follows WHERE following_id = o.id) AS followers,
        (SELECT image_key FROM items WHERE user_id = o.id AND type = 'col' AND image_key IS NOT NULL AND fans_only = 0 AND deleted_at IS NULL
           ORDER BY created_at DESC LIMIT 1) AS cover_key
      FROM users o
      WHERE o.suspended = 0 AND o.deleted_at IS NULL AND o.id != ?1
-       AND EXISTS (SELECT 1 FROM items i WHERE i.user_id = o.id AND (i.type = 'col' OR (i.type = 'sub' AND i.is_private = 0 AND i.hidden = 0 AND i.profile_plan = 0)) AND i.deleted_at IS NULL)
+       AND (o.avatar_key IS NOT NULL OR o.avatar IS NOT NULL OR EXISTS (SELECT 1 FROM items i WHERE i.user_id = o.id AND (i.type = 'col' OR (i.type = 'sub' AND i.is_private = 0 AND i.hidden = 0 AND i.profile_plan = 0)) AND i.deleted_at IS NULL))
        AND NOT EXISTS (SELECT 1 FROM follows WHERE follower_id = ?1 AND following_id = o.id)
-     ORDER BY (cover_key IS NOT NULL) DESC, followers DESC, o.created_at DESC LIMIT 12`
-  ).bind(viewer?.id || "").all();
-  return json({ accounts: results.map((r) => ({ ...ownerView(r), bio: r.bio, followers: r.followers, cover: mediaUrl(r.cover_key) })) });
+     ORDER BY (o.created_at > ?2) DESC, (cover_key IS NOT NULL) DESC, o.created_at DESC, followers DESC LIMIT 12`
+  ).bind(viewer?.id || "", new Date(Date.now() - 14 * 864e5).toISOString()).all();
+  return json({ accounts: results.map((r) => ({ ...ownerView(r), bio: r.bio, followers: r.followers, cover: mediaUrl(r.cover_key), is_new: r.joined > new Date(Date.now() - 14 * 864e5).toISOString() })) });
 }
 async function publicItem(env, request, id) {
   const i = await env.DB.prepare(

@@ -2184,7 +2184,7 @@ async function loadWallFeed(tab) {
   feed.innerHTML = '';
   if (!d.items.length) {
     feed.innerHTML = discover
-      ? feedEmpty('✨', 'Nothing in Discover yet', 'Collections with a photo show up here. Add a photo to yours so others can find it.')
+      ? feedEmpty('✨', 'Nothing new in Discover yet', 'Posts with a photo from people you don’t follow show up here.')
       : (d.following_count
         ? feedEmpty('📭', 'No posts yet', 'People you follow have not posted anything yet.')
         : feedEmpty('👥', 'You don’t follow anyone yet', 'Follow sellers from Discover or the suggestions above to see their posts here.',
@@ -2220,7 +2220,7 @@ async function loadSuggested() {
   wrap.innerHTML = '';
   if (!d.accounts.length) return;
   const hd = document.createElement('div');
-  hd.className = 'sugg-hd'; hd.textContent = 'Suggested for you';
+  hd.className = 'sugg-hd'; hd.textContent = 'New people to follow';
   const row = document.createElement('div');
   row.className = 'sugg';
   d.accounts.forEach(function(a) {
@@ -2231,7 +2231,7 @@ async function loadSuggested() {
     n.className = 'sugg-name'; n.textContent = a.business_name || 'User';
     n.onclick = function() { location.href = profPath(a); };
     const sub = document.createElement('div');
-    sub.className = 'sugg-sub'; sub.textContent = a.followers + (a.followers === 1 ? ' follower' : ' followers');
+    sub.className = 'sugg-sub'; sub.textContent = a.is_new ? '✨ New here' : a.followers + (a.followers === 1 ? ' follower' : ' followers');
     c.appendChild(n); c.appendChild(sub); c.appendChild(followButton(a.id));
     row.appendChild(c);
   });
