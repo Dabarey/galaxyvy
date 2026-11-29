@@ -10,7 +10,6 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="GalaxyVy">
-<!-- PayPal: loaded dynamically so currency can be set per-payment -->
 <script src="https://js.stripe.com/v3/"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -1118,8 +1117,8 @@ tbody tr:hover td{background:var(--bg);}
 // The browser never records payments, sets balances or decides prices; the Worker does.
 // ═══════════════════════════════════════════════
 let CFG = {
-  paypal_client_id: null, stripe_publishable_key: null, google_enabled: false,
-  fee_pct: 24, referral_pct: 1, min_withdraw: { paypal: 100, bank: 100 }
+  stripe_publishable_key: null, google_enabled: false,
+  fee_pct: 24, referral_pct: 1, min_withdraw: { bank: 100 }
 };
 
 class ApiError extends Error {
@@ -1232,7 +1231,7 @@ const CURS = {
 };
 const CS = c => CURS[c]?.s || '$';
 const CF = c => CURS[c]?.f || '🌍';
-// Currencies with no minor unit: PayPal rejects "1000.00" JPY and Stripe expects ¥1000 as 1000, not 100000.
+// Currencies with no minor unit: Stripe expects ¥1000 as 1000, not 100000.
 const ZERO_DEC = ['JPY','KRW','VND','CLP'];
 const isZD = c => ZERO_DEC.includes(String(c || 'USD').toUpperCase());
 // Smallest payment: $3 by default (¥300), from the server's config
@@ -2771,10 +2770,8 @@ function onWdCur() {
     if (h) hb.textContent = '⏳ ' + fmtAmt(h, cur) + ' is on hold. The next part becomes available on ' + fd(_wdNext[cur]) +
       '. New payments wait ' + _holdDays + ' days before you can withdraw them, so refunds and chargebacks can be covered.';
   }
-  const pp = minWd('paypal', cur), bk = minWd('bank', cur);
-  document.querySelectorAll('.wd-min-pp').forEach(e => e.textContent = 'min ' + fmtAmt(pp, cur));
+  const bk = minWd('bank', cur);
   document.querySelectorAll('.wd-min-bk').forEach(e => e.textContent = 'min ' + fmtAmt(bk, cur));
-  document.querySelectorAll('.wd-minv-pp').forEach(e => e.textContent = fmtAmt(pp, cur));
   document.querySelectorAll('.wd-minv-bk').forEach(e => e.textContent = fmtAmt(bk, cur));
   const warn = g('wd-warn');
   if (warn) {
@@ -2934,9 +2931,7 @@ async function delItem(_table, id) {
 let wdMeth = 'bank';
 function setWd(m) {
   wdMeth = m;
-  g('wd-pp-t')?.classList.toggle('active', m === 'paypal');
   g('wd-bk-t')?.classList.toggle('active', m === 'bank');
-  g('wd-pp-s')?.classList.toggle('show', m === 'paypal');
   g('wd-bk-s')?.classList.toggle('show', m === 'bank');
 }
 
@@ -3056,18 +3051,14 @@ async function submitWd(method) {
   if (currentUser.kyc_required !== false && (!currentUser.kyc || currentUser.kyc.status !== 'verified') && !(currentUser.connect && currentUser.connect.account && currentUser.connect.account.ready)) {
     toast('Verify your identity before your first withdrawal', 'er'); g('kyc-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return;
   }
-  const isPayPal = method === 'paypal';
   const cur = g('wd-cur')?.value || 'USD';
-  const amt = parseFloat(isPayPal ? gi('pp-amt') : gi('bk-amt'));
-  const min = minWd(method, cur);
-  if (!amt || amt < min) { toast('Minimum is ' + fmtAmt(min, cur) + ' for ' + (isPayPal ? 'PayPal' : 'bank'), 'er'); return; }
+  const amt = parseFloat(gi('bk-amt'));
+  const min = minWd('bank', cur);
+  if (!amt || amt < min) { toast('Minimum withdrawal is ' + fmtAmt(min, cur), 'er'); return; }
   if (amt > (_wdBalances[cur] || 0)) { toast('Insufficient balance. Available: ' + fmtAmt(_wdBalances[cur] || 0, cur), 'er'); return; }
 
-  const body = { currency: cur, amount: amt, method, notes: isPayPal ? gi('pp-notes') : gi('bk-notes') };
-  if (isPayPal) {
-    body.paypal_email = gi('pp-email');
-    if (!body.paypal_email) { toast('Enter your PayPal email', 'er'); return; }
-  } else {
+  const body = { currency: cur, amount: amt, method: 'bank', notes: gi('bk-notes') };
+  {
     const c = g('wd-cnt')?.value;
     if (!c) { toast('Select your country', 'er'); return; }
     const det = getBankDet(c);
@@ -3076,157 +3067,19 @@ async function submitWd(method) {
     body.bank_details = det;
   }
 
-  const btnId = isPayPal ? 'pp-wd-btn' : 'bk-wd-btn';
+  const btnId = 'bk-wd-btn';
   setBL(btnId, true, 'Submitting…');
   const d = await apiToast('POST', '/api/withdrawals', body);
-  setBL(btnId, false, isPayPal ? 'Request PayPal Payout' : 'Request Bank Transfer');
+  setBL(btnId, false, 'Request Bank Transfer');
   if (!d) return;
 
   toast('Withdrawal request submitted! We will review and process within 5–14 business days ✓', 'ok');
-  const amtEl = g(isPayPal ? 'pp-amt' : 'bk-amt');
+  const amtEl = g('bk-amt');
   if (amtEl) amtEl.value = '';
   await loadUserData();
 }
 
 // ═══════════════════════════════════════════════
-// ═══════════════════════════════════════════════
-// PAYPAL — DYNAMIC SDK LOADER + BUTTON RENDERER
-// ═══════════════════════════════════════════════
-// Each currency loads into its own SDK namespace (paypal_USD, paypal_EUR …), so loading a second
-// currency never tears down buttons that are already rendered for another one.
-const _ppNS = {}; // currency -> 'loaded' | [pending callbacks]
-const ppNamespace = c => 'paypal_' + c;
-
-function loadPayPalSDK(currency, cb) {
-  currency = (currency || 'USD').toUpperCase();
-  const st = _ppNS[currency];
-  if (st === 'loaded' && window[ppNamespace(currency)]) { cb(); return; }
-  if (Array.isArray(st)) { st.push(cb); return; }
-  _ppNS[currency] = [cb];
-
-  const script = document.createElement('script');
-  script.src = 'https://www.paypal.com/sdk/js'
-    + '?client-id=' + encodeURIComponent(CFG.paypal_client_id || '')
-    + '&currency=' + currency
-    + '&intent=capture'
-    + '&enable-funding=card,credit,paylater,venmo'
-    + '&components=buttons';
-  script.setAttribute('data-namespace', ppNamespace(currency));
-  script.onload = function() {
-    const q = _ppNS[currency]; _ppNS[currency] = 'loaded';
-    q.forEach(fn => fn());
-  };
-  script.onerror = function() {
-    const q = _ppNS[currency]; delete _ppNS[currency];
-    script.remove();
-    console.error('PayPal SDK failed to load for', currency);
-    q.forEach(fn => fn()); // callers show their own "could not load" message
-  };
-  document.head.appendChild(script);
-}
-
-function renderPPButtons(containerId, item, onSuccess) {
-  const el = document.getElementById(containerId);
-  if (!el) { console.warn('PayPal container not found:', containerId); return; }
-
-  const amt = parseFloat(item.amount);
-  if (!amt || amt <= 0) {
-    el.innerHTML = '<div style="color:var(--red);font-size:.82rem;padding:.6rem">Error: invalid amount</div>';
-    return;
-  }
-
-  const currency = (item.currency || 'USD').toUpperCase();
-
-  // Show spinner while loading
-  el.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;gap:.5rem;padding:1rem;font-size:.8rem;color:var(--ink2)"><div style="width:16px;height:16px;border:2px solid var(--bord);border-top-color:var(--acc);border-radius:50%;animation:sp .7s linear infinite;"></div>Loading payment options…</div>';
-
-  if (!CFG.paypal_client_id) {
-    el.innerHTML = '<div style="color:var(--red);font-size:.8rem;padding:.6rem">PayPal is not set up yet.</div>';
-    return;
-  }
-
-  loadPayPalSDK(currency, function() {
-    // Re-get element — DOM may have changed
-    const container = document.getElementById(containerId);
-    if (!container) return;
-
-    // Clear spinner
-    container.innerHTML = '';
-
-    const pp = window[ppNamespace(currency)];
-    if (!pp) {
-      container.innerHTML = '<div style="color:var(--red);font-size:.8rem;padding:.6rem;border:1px solid var(--rl);border-radius:8px;background:var(--rl)">PayPal could not load. Check your internet connection.</div>';
-      return;
-    }
-
-    try {
-      const btn = pp.Buttons({
-        style: {
-          layout:  'vertical',
-          color:   'blue',
-          shape:   'rect',
-          label:   'pay',
-          height:  48,
-          tagline: false
-        },
-
-        // The Worker prices the order from the saved item; the browser only says which item (and,
-        // for "any amount" links, how much the payer chose).
-        createOrder: async function() {
-          try {
-            const payer = item.payerInfo ? item.payerInfo() : {};
-            if (!payer) throw new Error('payer details required');
-            const itemId = item.ensureId ? await item.ensureId() : item.id;
-            const d = await api('POST', '/api/pay/paypal/order', Object.assign({
-              item_id: itemId,
-              amount: (item.custom || item.custom_amount) ? amt : undefined,
-            }, payer));
-            return d.id;
-          } catch (e) {
-            if (e.message !== 'payer details required') toast(e.message, 'er');
-            throw e;
-          }
-        },
-
-        // The Worker captures the payment with PayPal and records it only if PayPal confirms it.
-        onApprove: async function(data) {
-          try {
-            const d = await api('POST', '/api/pay/paypal/capture', { order_id: data.orderID });
-            if (d.pending) { toast(d.message); return; }
-            onSuccess(d.receipt);
-          } catch (e) {
-            toast(e.message, 'er');
-          }
-        },
-
-        onCancel: function() {
-          toast('Payment cancelled');
-        },
-
-        onError: function(err) {
-          console.error('PayPal error:', err);
-          const errMsg = err && err.message ? err.message : 'Unknown error';
-          if (/payer details required/.test(errMsg)) return;   // already pointed the buyer at the name field
-          toast('Payment error: ' + errMsg, 'er');
-        }
-      });
-
-      // Check if button is eligible before rendering
-      if (btn.isEligible()) {
-        btn.render('#' + containerId).catch(function(err) {
-          console.error('PayPal render failed:', err);
-          container.innerHTML = '<div style="color:var(--red);font-size:.8rem;padding:.6rem;background:var(--rl);border-radius:8px">Could not load payment buttons. Try refreshing.</div>';
-        });
-      } else {
-        container.innerHTML = '<div style="color:var(--red);font-size:.8rem;padding:.6rem;background:var(--rl);border-radius:8px">PayPal not available in your region for this currency.</div>';
-      }
-    } catch(e) {
-      console.error('PayPal render exception:', e);
-      container.innerHTML = '<div style="color:var(--red);font-size:.8rem;padding:.6rem;background:var(--rl);border-radius:8px">Payment error. Please refresh and try again.</div>';
-    }
-  });
-}
-
 // ═══════════════════════════════════════════════
 // PAY MODAL
 // ═══════════════════════════════════════════════
@@ -3248,12 +3101,11 @@ function openPay(item) {
   // Open overlay first so container is in DOM and visible
   g('pay-ovl').classList.add('open');
 
-  // Wait 2 frames for DOM to fully paint, then render PayPal buttons
+  // Wait 2 frames for DOM to fully paint, then set up the card field
   const ctx = payCtx;   // local copy: payCtx changes if the modal is closed/reopened
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       scInit('m-sc', ctx);
-      // PayPal removed: card only
     });
   });
 }
@@ -3558,64 +3410,17 @@ function checkoutDone(receipt) {
       <div style="font-size:3rem;margin-bottom:.75rem">✅</div>
       <div style="font-weight:700;margin-bottom:.35rem">Thank you!</div>
       ${receipt.download_url ? `<a class="dl-btn" href="${esc(receipt.download_url)}">⬇ Download your file</a><div style="font-size:.72rem;color:var(--ink3);margin:.5rem 0 .8rem">We also emailed you this link.</div>` : ''}
-      <div style="font-size:.8rem;color:var(--ink2)">${receipt.pending ? 'Your subscription is active. PayPal is finishing the first payment — your receipt email follows shortly.' : (isSub ? 'Your subscription is active. A receipt with a cancel link was emailed to you.' : 'Your payment has been received. You can close this page.')}</div>
+      <div style="font-size:.8rem;color:var(--ink2)">${receipt.pending ? 'Your subscription is active. Your receipt email follows shortly.' : (isSub ? 'Your subscription is active. A receipt with a cancel link was emailed to you.' : 'Your payment has been received. You can close this page.')}</div>
     </div>`;
   showReceipt(receipt);
 }
 
-// PayPal buttons on the public checkout: one-time payment, or a recurring subscription
+// Card payment on the public checkout
 function renderCheckoutButtons() {
-  // Card only (PayPal removed)
   requestAnimationFrame(() => { requestAnimationFrame(() => { coCardInit(); }); });
 }
 
-// PayPal subscriptions need their own SDK instance (vault=true&intent=subscription)
-const _ppSubNS = {};
-function loadPayPalSubSDK(currency, cb) {
-  const ns = 'paypal_sub_' + currency;
-  if (window[ns]) return cb(window[ns]);
-  if (_ppSubNS[currency]) { _ppSubNS[currency].push(cb); return; }
-  _ppSubNS[currency] = [cb];
-  const sc = document.createElement('script');
-  sc.src = 'https://www.paypal.com/sdk/js?client-id=' + encodeURIComponent(CFG.paypal_client_id || '') + '&vault=true&intent=subscription&currency=' + currency + '&components=buttons';
-  sc.setAttribute('data-namespace', ns);
-  sc.onload = () => { const q = _ppSubNS[currency]; delete _ppSubNS[currency]; q.forEach(f => f(window[ns])); };
-  sc.onerror = () => { const q = _ppSubNS[currency]; delete _ppSubNS[currency]; q.forEach(f => f(null)); };
-  document.head.appendChild(sc);
-}
 
-function renderPPSubscribe(containerId, item, onSuccess) {
-  const el = g(containerId); if (!el) return;
-  if (!CFG.paypal_client_id) { el.innerHTML = '<div style="color:var(--red);font-size:.8rem;padding:.6rem">PayPal is not set up yet.</div>'; return; }
-  el.innerHTML = '<div style="padding:1rem;text-align:center;font-size:.8rem;color:var(--ink2)">Loading PayPal…</div>';
-  loadPayPalSubSDK(item.currency, function(pp) {
-    const box = g(containerId); if (!box) return;
-    box.innerHTML = '';
-    if (!pp) { box.innerHTML = '<div style="color:var(--red);font-size:.8rem;padding:.6rem">PayPal could not load.</div>'; return; }
-    pp.Buttons({
-      style: { layout: 'vertical', color: 'blue', shape: 'rect', label: 'subscribe', height: 48, tagline: false },
-      // The Worker checks the item and creates the PayPal plan; PayPal then creates the subscription
-      createSubscription: async function(data, actions) {
-        const payer = coPayer(true);
-        if (!payer) throw new Error('email required');
-        const email = payer.payer_email;
-        try {
-          const d = await api('POST', '/api/pay/paypal/subscribe', { item_id: item.id, email, name: payer.payer_name });
-          return actions.subscription.create({ plan_id: d.plan_id, custom_id: d.custom_id, subscriber: { email_address: d.email } });
-        } catch (e) { toast(e.message, 'er'); throw e; }
-      },
-      // The Worker confirms with PayPal that the subscription is active before showing success
-      onApprove: async function(data) {
-        try {
-          const d = await api('POST', '/api/pay/paypal/subscribe/activate', { subscription_id: data.subscriptionID });
-          onSuccess(d.receipt);
-        } catch (e) { toast(e.message, 'er'); }
-      },
-      onCancel: () => toast('Subscription cancelled'),
-      onError: err => { if (String(err && err.message) !== 'email required') toast('PayPal error: ' + (err && err.message || 'unknown'), 'er'); },
-    }).render('#' + containerId).catch(() => { box.innerHTML = '<div style="color:var(--red);font-size:.8rem;padding:.6rem">Could not load PayPal.</div>'; });
-  });
-}
 
 // Card on the public checkout (Stripe Elements)
 function coCardInit() {
@@ -3829,7 +3634,6 @@ async function loadAdminWds() {
             ${bankInfo ? `<br><span style="font-size:.69rem;color:var(--ink3)">${bankInfo}</span>` : ''}
             ${w.notes ? `<br><em style="font-size:.71rem;color:var(--ink2)">${esc(w.notes)}</em>` : ''}
             ${w.admin_note ? `<br><span style="font-size:.71rem;color:var(--ink2)">Admin note: ${esc(w.admin_note)}</span>` : ''}
-            ${w.payout_status ? `<br><span style="font-size:.71rem">PayPal payout: <strong>${esc(w.payout_status)}</strong>${w.payout_error ? ' — ' + esc(w.payout_error) : ''}</span>` : ''}
           </div>
         </div>
         <div style="text-align:right">
@@ -3846,30 +3650,11 @@ async function loadAdminWds() {
   }).join('');
 }
 
-const PAYOUT_BUSY = ['SENDING', 'PENDING', 'ONHOLD', 'UNCLAIMED', 'SUCCESS'];
 function adminApprovedActions(w, id) {
-  const busy = PAYOUT_BUSY.includes(w.payout_status);
-  let h = '';
-  if (w.method === 'PayPal' && !busy) h += `<button class="btn-approve" onclick="sendPayout('${id}',this)">💸 ${w.payout_status ? 'Retry' : 'Send with'} PayPal</button>`;
-  if (busy && w.payout_status !== 'SUCCESS') h += `<button class="btn-mark-paid" onclick="refreshPayout('${id}',this)">↻ Check payout</button>`;
-  if (!busy) h += `<button class="btn-mark-paid" onclick="wdAction('${id}','completed',this)">✓ Mark as Paid</button><button class="btn-reject" onclick="wdAction('${id}','rejected',this)">✕ Reject</button>`;
-  return h;
+  return `<button class="btn-mark-paid" onclick="wdAction('${id}','completed',this)">✓ Mark as Paid</button><button class="btn-reject" onclick="wdAction('${id}','rejected',this)">✕ Reject</button>`;
 }
 
-async function sendPayout(id, btn) {
-  if (!confirm('Send this payout now from your PayPal account?')) return;
-  if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
-  const d = await apiToast('POST', '/api/admin/withdrawals/' + encodeURIComponent(id) + '/payout');
-  if (d) toast('Payout sent to PayPal — it usually completes within minutes ✓', 'ok');
-  await loadAdminWds();
-}
 
-async function refreshPayout(id, btn) {
-  if (btn) { btn.disabled = true; btn.textContent = '…'; }
-  const d = await apiToast('POST', '/api/admin/withdrawals/' + encodeURIComponent(id) + '/payout-refresh');
-  if (d) toast('PayPal says: ' + d.payout_status);
-  await loadAdminWds();
-}
 
 async function wdAction(wdId, newStatus, btn) {
   let note = null;
@@ -4104,10 +3889,10 @@ function spAdminM(pid, bid) {
 }
 
 // ═══════════════════════════════════════════════
-// INLINE PAYPAL PREVIEW ON CREATE FORMS
+// INLINE CARD PREVIEW ON CREATE FORMS
 // ═══════════════════════════════════════════════
 
-// Debounce timer so we don't reload PayPal on every keystroke
+// Debounce timer so we don't reload the card field on every keystroke
 let _previewTimer = null;
 
 // Item saved from a create form when a payment is taken in its preview, keyed by type, with a
@@ -4190,13 +3975,6 @@ function ncPreview() {
 // Subscriptions are paid from their public link (the first charge starts the recurring billing),
 // so the create form only shows the fee note.
 function nsPreview() { feeNote('ns'); }
-function _nsPreviewUnused() {
-  _showPreview('ns-pay-box', 'ns-pp-container', 'ns-pay-title',
-    (document.getElementById('ns-n') || {}).value || '',
-    (document.getElementById('ns-a') || {}).value || '',
-    (document.getElementById('ns-c') || {}).value || 'USD',
-    'sub');
-}
 
 function nlPreview() {
   feeNote('nl');

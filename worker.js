@@ -1024,7 +1024,7 @@ async function recordPayment(env, ctx, order, p) {
       `Provider: ${p.provider} ${p.providerRef}`,
       `Expected: ${money(order.amount_minor, order.currency)}`,
       `Got: ${money(p.grossMinor, p.currency)}`,
-      "Nothing was credited. Check it in the PayPal/Stripe dashboard."
+      "Nothing was credited. Check it in the Stripe dashboard."
     ]));
     throw new HttpError(409, "Payment amount did not match the order. It has been flagged for review.", "amount_mismatch");
   }
@@ -1085,7 +1085,7 @@ async function recordPayment(env, ctx, order, p) {
   await env.DB.batch(stmts);
   const txn = await env.DB.prepare("SELECT * FROM transactions WHERE provider = ? AND provider_ref = ?").bind(p.provider, p.providerRef).first();
   if (txn.id === txnId) {
-    const method = p.provider === "paypal" ? "PayPal" : "Card";
+    const method = "Card";
     const business = owner?.business_name || owner?.full_name || "GalaxyVy";
     await enqueueWebhook(env, ctx, txn.owner_id, "payment.succeeded", {
       transaction_id: txn.id,
@@ -1186,99 +1186,10 @@ async function receiptView(env, txn) {
     currency: txn.currency,
     description: txn.description,
     business: owner?.business_name || owner?.full_name || "GalaxyVy",
-    method: txn.provider === "paypal" ? "PayPal" : "Card",
+    method: "Card",
     created_at: txn.created_at,
     download_url: txn.download_token ? `${(env.APP_URL || "").replace(/\/$/, "")}/api/download/${txn.download_token}` : null
   };
-}
-var ppBase = (env) => env.PAYPAL_API_BASE || (env.PAYPAL_ENV === "sandbox" ? "https://api-m.sandbox.paypal.com" : "https://api-m.paypal.com");
-var ppTokenCache = null;
-async function ppToken(env) {
-  if (ppTokenCache && ppTokenCache.cid === env.PAYPAL_CLIENT_ID && ppTokenCache.exp > Date.now() + 6e4) return ppTokenCache.token;
-  if (!env.PAYPAL_CLIENT_ID || !env.PAYPAL_CLIENT_SECRET) throw new HttpError(503, "PayPal is not set up", "paypal_unconfigured");
-  const res = await fetch(`${ppBase(env)}/v1/oauth2/token`, {
-    method: "POST",
-    headers: { Authorization: "Basic " + btoa(`${env.PAYPAL_CLIENT_ID}:${env.PAYPAL_CLIENT_SECRET}`), "Content-Type": "application/x-www-form-urlencoded" },
-    body: "grant_type=client_credentials"
-  });
-  if (!res.ok) {
-    console.error("PayPal auth failed", res.status, await res.text());
-    throw new HttpError(502, "PayPal is unavailable, please try again");
-  }
-  const d = await res.json();
-  ppTokenCache = { cid: env.PAYPAL_CLIENT_ID, token: d.access_token, exp: Date.now() + d.expires_in * 1e3 };
-  return d.access_token;
-}
-async function pp(env, path, { method = "GET", body, requestId } = {}) {
-  const headers = { Authorization: `Bearer ${await ppToken(env)}`, "Content-Type": "application/json" };
-  if (requestId) headers["PayPal-Request-Id"] = requestId;
-  const res = await fetch(`${ppBase(env)}${path}`, { method, headers, body: body ? JSON.stringify(body) : void 0 });
-  const text = await res.text();
-  let data = null;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-  }
-  return { ok: res.ok, status: res.status, data };
-}
-async function paypalCreateOrder(env, request) {
-  const { order, item } = await newOrder(env, request, "paypal");
-  const r = await pp(env, "/v2/checkout/orders", {
-    method: "POST",
-    requestId: `create-${order.id}`,
-    body: {
-      intent: "CAPTURE",
-      purchase_units: [{
-        reference_id: order.id,
-        custom_id: order.id,
-        description: String(item.name).slice(0, 127),
-        amount: { currency_code: order.currency, value: majorString(order.amount_minor, order.currency) }
-      }]
-    }
-  });
-  if (!r.ok || !r.data?.id) {
-    console.error("PayPal create failed", r.status, JSON.stringify(r.data));
-    throw new HttpError(502, "Could not start PayPal checkout");
-  }
-  await env.DB.prepare("UPDATE orders SET provider_order_id = ? WHERE id = ?").bind(r.data.id, order.id).run();
-  return json({ id: r.data.id });
-}
-async function recordFromPayPalOrder(env, ctx, order, ppOrder) {
-  const pu = ppOrder?.purchase_units?.[0];
-  const cap = pu?.payments?.captures?.[0];
-  if (!cap) throw new HttpError(402, "The payment was not completed.", "not_captured");
-  if (cap.status === "PENDING") return { pending: true };
-  if (cap.status !== "COMPLETED") throw new HttpError(402, "The payment was not completed.", "not_captured");
-  if ((cap.custom_id || pu.custom_id) !== order.id) throw new HttpError(409, "Payment does not belong to this order.");
-  const payer = ppOrder.payer || {};
-  const txn = await recordPayment(env, ctx, order, {
-    provider: "paypal",
-    providerRef: cap.id,
-    grossMinor: toMinor(cap.amount.value, cap.amount.currency_code),
-    currency: cap.amount.currency_code,
-    payerName: [payer.name?.given_name, payer.name?.surname].filter(Boolean).join(" ") || payer.email_address || "",
-    payerEmail: payer.email_address || ""
-  });
-  return { txn };
-}
-async function paypalCapture(env, request, ctx) {
-  const b = await readJson(request);
-  if (typeof b.order_id !== "string" || b.order_id.length > 64) throw bad("Invalid order");
-  const order = await env.DB.prepare("SELECT * FROM orders WHERE provider = 'paypal' AND provider_order_id = ?").bind(b.order_id).first();
-  if (!order) throw notFound("Order not found");
-  let r = await pp(env, `/v2/checkout/orders/${encodeURIComponent(b.order_id)}/capture`, { method: "POST", requestId: `capture-${order.id}` });
-  if (!r.ok && r.data?.details?.some((d) => d.issue === "ORDER_ALREADY_CAPTURED")) {
-    r = await pp(env, `/v2/checkout/orders/${encodeURIComponent(b.order_id)}`);
-  }
-  if (!r.ok) {
-    const issue = r.data?.details?.[0]?.issue;
-    if (issue === "INSTRUMENT_DECLINED") throw new HttpError(402, "Your payment method was declined. Please try another one.", "declined");
-    console.error("PayPal capture failed", r.status, JSON.stringify(r.data));
-    throw new HttpError(502, "PayPal could not complete the payment. You have not been charged.");
-  }
-  const res = await recordFromPayPalOrder(env, ctx, order, r.data);
-  if (res.pending) return json({ pending: true, message: "PayPal is still processing this payment. It will appear once PayPal confirms it." });
-  return json({ receipt: await receiptView(env, res.txn) });
 }
 var stripeBase = (env) => env.STRIPE_API_BASE || "https://api.stripe.com";
 var STRIPE_VERSION = "2024-06-20";
@@ -1375,68 +1286,13 @@ async function stripeOneTimeEvent(env, ctx, event) {
   }
   return false;
 }
-async function paypalOneTimeEvent(env, ctx, event) {
-  const res = event.resource || {};
-  if (event.event_type === "PAYMENT.CAPTURE.COMPLETED") {
-    const order = res.custom_id && await env.DB.prepare("SELECT * FROM orders WHERE id = ? AND provider = 'paypal'").bind(res.custom_id).first();
-    if (order) {
-      await recordPayment(env, ctx, order, {
-        provider: "paypal",
-        providerRef: res.id,
-        grossMinor: toMinor(res.amount.value, res.amount.currency_code),
-        currency: res.amount.currency_code
-      }).catch((e) => {
-        if (!(e instanceof HttpError)) throw e;
-      });
-    }
-    return true;
-  }
-  if (event.event_type === "PAYMENT.CAPTURE.REFUNDED") {
-    const captureId = (res.links || []).find((l) => l.rel === "up")?.href?.split("/").pop();
-    const txn = captureId && await env.DB.prepare("SELECT * FROM transactions WHERE provider = 'paypal' AND provider_ref = ?").bind(captureId).first();
-    if (txn) await applyRefund(env, ctx, txn, "paypal", res.id, toMinor(res.amount.value, res.amount.currency_code));
-    return true;
-  }
-  if (event.event_type === "PAYMENT.CAPTURE.REVERSED") {
-    const txn = await env.DB.prepare("SELECT * FROM transactions WHERE provider = 'paypal' AND provider_ref = ?").bind(res.id).first();
-    if (txn) await applyRefund(env, ctx, txn, "paypal", `reversal-${event.id}`, txn.gross_minor);
-    return true;
-  }
-  if (event.event_type === "CUSTOMER.DISPUTE.CREATED") {
-    const amt = res.dispute_amount || {};
-    ctx.waitUntil(alert(env, "New PayPal dispute", [
-      `Amount: ${amt.value || "?"} ${amt.currency_code || ""}`,
-      `Reason: ${res.reason || "?"}`,
-      `Respond in PayPal Resolution Center (dispute ${res.dispute_id || ""}).`
-    ]));
-    return true;
-  }
-  return false;
-}
-async function verifyPayPalWebhook(env, request, event) {
-  if (!env.PAYPAL_WEBHOOK_ID) return false;
-  const h = (n) => request.headers.get(n);
-  const v = await pp(env, "/v1/notifications/verify-webhook-signature", {
-    method: "POST",
-    body: {
-      auth_algo: h("paypal-auth-algo"),
-      cert_url: h("paypal-cert-url"),
-      transmission_id: h("paypal-transmission-id"),
-      transmission_sig: h("paypal-transmission-sig"),
-      transmission_time: h("paypal-transmission-time"),
-      webhook_id: env.PAYPAL_WEBHOOK_ID,
-      webhook_event: event
-    }
-  });
-  return v.ok && v.data?.verification_status === "SUCCESS";
-}
 
 // src/subscriptions.js
 var CYCLES = {
-  WEEKLY: { stripe: ["week", 1], paypal: ["WEEK", 1] },
-  MONTHLY: { stripe: ["month", 1], paypal: ["MONTH", 1] },
-  QUARTERLY: { stripe: ["month", 3], paypal: ["MONTH", 3] },
-  ANNUALLY: { stripe: ["year", 1], paypal: ["YEAR", 1] }
+  WEEKLY: { stripe: ["week", 1] },
+  MONTHLY: { stripe: ["month", 1] },
+  QUARTERLY: { stripe: ["month", 3] },
+  ANNUALLY: { stripe: ["year", 1] }
 };
 var cycleOf = (c) => CYCLES[c] || CYCLES.MONTHLY;
 var cancelUrl = (env, row) => `${(env.APP_URL || "").replace(/\/$/, "")}/?cancel_sub=${encodeURIComponent(row.cancel_token)}`;
@@ -1474,7 +1330,7 @@ function subReceipt(env, row, item, business, extra = {}) {
     currency: row.currency,
     description: `${item.name} (${row.cycle.toLowerCase()})`,
     business,
-    method: row.provider === "paypal" ? "PayPal" : "Card",
+    method: "Card",
     created_at: nowIso(),
     ...extra
   };
@@ -1590,138 +1446,10 @@ async function stripeSubscriptionEvent(env, ctx, event) {
   }
   return false;
 }
-async function ensurePayPalPlan(env, item) {
-  if (item.paypal_plan_id) return item.paypal_plan_id;
-  let productId = item.paypal_product_id;
-  if (!productId) {
-    const p = await pp(env, "/v1/catalogs/products", {
-      method: "POST",
-      requestId: `prod-${item.id}`,
-      body: { name: String(item.name).slice(0, 127), type: "SERVICE", category: "SOFTWARE" }
-    });
-    if (!p.ok) {
-      console.error("PayPal product failed", JSON.stringify(p.data));
-      throw new HttpError(502, "Could not set up the subscription");
-    }
-    productId = p.data.id;
-    await env.DB.prepare("UPDATE items SET paypal_product_id = ? WHERE id = ?").bind(productId, item.id).run();
-  }
-  const [unit, count] = cycleOf(item.cycle).paypal;
-  const plan = await pp(env, "/v1/billing/plans", {
-    method: "POST",
-    requestId: `plan-${item.id}`,
-    body: {
-      product_id: productId,
-      name: String(item.name).slice(0, 127),
-      status: "ACTIVE",
-      billing_cycles: [{
-        frequency: { interval_unit: unit, interval_count: count },
-        tenure_type: "REGULAR",
-        sequence: 1,
-        total_cycles: 0,
-        pricing_scheme: { fixed_price: { value: majorString(item.amount_minor, item.currency), currency_code: item.currency } }
-      }],
-      payment_preferences: { auto_bill_outstanding: true, payment_failure_threshold: 3 }
-    }
-  });
-  if (!plan.ok) {
-    console.error("PayPal plan failed", JSON.stringify(plan.data));
-    throw new HttpError(502, "Could not set up the subscription");
-  }
-  await env.DB.prepare("UPDATE items SET paypal_plan_id = ? WHERE id = ?").bind(plan.data.id, item.id).run();
-  return plan.data.id;
-}
-async function paypalSubscribeStart(env, request) {
-  const { row, item } = await startRow(env, request, "paypal");
-  const planId = await ensurePayPalPlan(env, item);
-  return json({ plan_id: planId, custom_id: row.id, email: row.payer_email });
-}
-async function syncPayPalPayments(env, ctx, row) {
-  if (!row.provider_sub_id) return [];
-  const start = new Date(new Date(row.created_at).getTime() - 864e5).toISOString();
-  const end = new Date(Date.now() + 864e5).toISOString();
-  const r = await pp(env, `/v1/billing/subscriptions/${encodeURIComponent(row.provider_sub_id)}/transactions?start_time=${start}&end_time=${end}`);
-  if (!r.ok) return [];
-  const out = [];
-  for (const t of r.data?.transactions || []) {
-    if (t.status !== "COMPLETED") continue;
-    const gross = t.amount_with_breakdown?.gross_amount;
-    if (!gross) continue;
-    const txn = await recordPayment(env, ctx, orderFor(row), {
-      provider: "paypal",
-      providerRef: t.id,
-      grossMinor: toMinor(gross.value, gross.currency_code),
-      currency: gross.currency_code,
-      payerName: row.payer_name || [t.payer_name?.given_name, t.payer_name?.surname].filter(Boolean).join(" "),
-      payerEmail: row.payer_email,
-      subscriptionId: row.id,
-      cancelUrl: cancelUrl(env, row)
-    }).catch((e) => {
-      if (e instanceof HttpError) return null;
-      throw e;
-    });
-    if (txn) out.push(txn);
-  }
-  return out;
-}
-var PAYPAL_STATUS = { ACTIVE: "active", APPROVED: "active", SUSPENDED: "past_due", CANCELLED: "cancelled", EXPIRED: "cancelled" };
-async function paypalSubscribeActivate(env, request, ctx) {
-  const b = await readJson(request);
-  if (typeof b.subscription_id !== "string" || !/^I-[A-Z0-9]+$/.test(b.subscription_id)) throw bad("Invalid subscription");
-  const r = await pp(env, `/v1/billing/subscriptions/${encodeURIComponent(b.subscription_id)}`);
-  if (!r.ok) throw notFound("Subscription not found");
-  const row = await env.DB.prepare("SELECT * FROM subscriptions WHERE id = ? AND provider = 'paypal'").bind(r.data.custom_id || "").first();
-  if (!row) throw notFound("Subscription not found");
-  const item = await env.DB.prepare("SELECT i.*, u.business_name, u.full_name FROM items i JOIN users u ON u.id = i.user_id WHERE i.id = ?").bind(row.item_id).first();
-  if (r.data.plan_id !== item.paypal_plan_id) throw new HttpError(409, "Subscription does not match this plan.");
-  if (row.provider_sub_id && row.provider_sub_id !== b.subscription_id) throw new HttpError(409, "Subscription already linked.");
-  const st = PAYPAL_STATUS[r.data.status];
-  if (st !== "active") throw new HttpError(402, "PayPal has not activated this subscription.", "not_active");
-  await env.DB.prepare("UPDATE subscriptions SET provider_sub_id = ? WHERE id = ?").bind(b.subscription_id, row.id).run();
-  row.provider_sub_id = b.subscription_id;
-  await setStatus(env, row, "active");
-  const paid = await syncPayPalPayments(env, ctx, row);
-  const business = item.business_name || item.full_name || "GalaxyVy";
-  if (paid.length) return json({ receipt: { ...await receiptView(env, paid[0]), subscription: true } });
-  return json({ receipt: subReceipt(env, row, item, business, { subscription: true, pending: true }) });
-}
-async function paypalSubscriptionEvent(env, ctx, event) {
-  const res = event.resource || {};
-  const t = event.event_type;
-  if (t === "PAYMENT.SALE.COMPLETED") {
-    const row = res.billing_agreement_id && await env.DB.prepare("SELECT * FROM subscriptions WHERE provider = 'paypal' AND provider_sub_id = ?").bind(res.billing_agreement_id).first();
-    if (row) await syncPayPalPayments(env, ctx, row);
-    return true;
-  }
-  if (t === "PAYMENT.SALE.REFUNDED" || t === "PAYMENT.SALE.REVERSED") {
-    const saleId = res.sale_id || res.id;
-    const txn = saleId && await env.DB.prepare("SELECT * FROM transactions WHERE provider = 'paypal' AND provider_ref = ?").bind(saleId).first();
-    if (txn) {
-      const amt = res.amount?.total ? toMinor(res.amount.total, res.amount.currency || txn.currency) : txn.gross_minor;
-      await applyRefund(env, ctx, txn, "paypal", `${t}-${res.id}`, amt);
-    }
-    return true;
-  }
-  if (t.startsWith("BILLING.SUBSCRIPTION.")) {
-    const row = await env.DB.prepare("SELECT * FROM subscriptions WHERE provider = 'paypal' AND (provider_sub_id = ? OR id = ?)").bind(res.id || "", res.custom_id || "").first();
-    if (!row) return true;
-    if (t === "BILLING.SUBSCRIPTION.PAYMENT.FAILED") await setStatus(env, row, "past_due");
-    else if (PAYPAL_STATUS[res.status]) {
-      if (!row.provider_sub_id && res.id && res.custom_id === row.id) {
-        await env.DB.prepare("UPDATE subscriptions SET provider_sub_id = ? WHERE id = ?").bind(res.id, row.id).run();
-        row.provider_sub_id = res.id;
-      }
-      await setStatus(env, row, PAYPAL_STATUS[res.status]);
-      if (row.status === "active") await syncPayPalPayments(env, ctx, row);
-    }
-    return true;
-  }
-  return false;
-}
 async function cancelAtProvider(env, row, reason) {
   if (row.status === "cancelled") return;
   if (row.provider_sub_id) {
-    const r = row.provider === "stripe" ? await stripe(env, `/v1/subscriptions/${row.provider_sub_id}`, { method: "DELETE" }) : await pp(env, `/v1/billing/subscriptions/${encodeURIComponent(row.provider_sub_id)}/cancel`, { method: "POST", body: { reason: String(reason).slice(0, 120) } });
+    const r = row.provider === "stripe" ? await stripe(env, `/v1/subscriptions/${row.provider_sub_id}`, { method: "DELETE" }) : { ok: true };
     if (!r.ok && ![404, 422].includes(r.status)) {
       console.error("Cancel failed", row.provider, r.status, JSON.stringify(r.data));
       throw new HttpError(502, "Could not cancel with the payment provider. Please try again.");
@@ -1768,7 +1496,7 @@ async function listForOwner(env, ownerId) {
     `SELECT s.id, s.item_id, s.provider, s.payer_email, s.payer_name, s.amount_minor, s.currency, s.cycle, s.status, s.created_at, s.activated_at, s.cancelled_at
      FROM subscriptions s WHERE s.owner_id = ? AND s.status != 'pending' ORDER BY s.created_at DESC LIMIT 500`
   ).bind(ownerId).all();
-  return results.map((s) => ({ ...s, amount: toMajor(s.amount_minor, s.currency), amount_minor: void 0, method: s.provider === "paypal" ? "PayPal" : "Card" }));
+  return results.map((s) => ({ ...s, amount: toMajor(s.amount_minor, s.currency), amount_minor: void 0, method: "Card" }));
 }
 async function cleanupPending(env) {
   await env.DB.prepare("DELETE FROM subscriptions WHERE status = 'pending' AND created_at < ?").bind(new Date(Date.now() - 2 * 864e5).toISOString()).run();
@@ -2014,7 +1742,7 @@ async function adminSetKyc(env, request, id) {
 // src/connect.js
 // Automatic payouts with Stripe Connect (Express). Sellers in supported countries connect a Stripe account once;
 // every few minutes their available balance is transferred to it, and Stripe pays their bank on its own schedule.
-// Everyone else keeps using the Withdraw form (PayPal / bank, approved by the admin).
+// Everyone else keeps using the Withdraw form (bank transfer, approved by the admin).
 var CONNECT_COUNTRIES = {
   US: "United States", GB: "United Kingdom", CA: "Canada", CH: "Switzerland",
   AT: "Austria", BE: "Belgium", BG: "Bulgaria", HR: "Croatia", CY: "Cyprus", CZ: "Czech Republic", DK: "Denmark",
@@ -2064,7 +1792,7 @@ async function connectStart(env, request) {
   let acct = u.stripe_account_id;
   if (!acct) {
     const country = String(b.country || "").toUpperCase();
-    if (!CONNECT_COUNTRIES[country]) throw bad("Automatic payouts aren't available in that country. Use PayPal or bank transfer below.", "country_unsupported");
+    if (!CONNECT_COUNTRIES[country]) throw bad("Automatic payouts aren't available in that country. Use bank transfer below.", "country_unsupported");
     const r = await stripe(env, "/v1/accounts", {
       method: "POST",
       idempotencyKey: `connect-${u.id}-${country}`,
@@ -2133,7 +1861,7 @@ async function autoPayouts(env, ctx) {
     for (const row of results) {
       const cur = row.currency, amount = row.total;
       if (!(amount >= minAutoPayout(env, cur))) continue;
-      // Wait until the platform's Stripe balance in this currency can cover it (PayPal sales, settlement timing)
+      // Wait until the platform's Stripe balance in this currency can cover it (settlement timing)
       if ((platform[cur] || 0) < amount) continue;
       const id = newId();
       const ins = await env.DB.prepare(
@@ -2183,7 +1911,7 @@ var CYCLES2 = ["WEEKLY", "MONTHLY", "QUARTERLY", "ANNUALLY"];
 var MAX_ITEMS_PER_USER = 1e3;
 var MAX_POSTS_PER_USER = 100;
 function minWithdraw(env, method, currency) {
-  const base2 = method === "paypal" ? parseFloat(env.MIN_WITHDRAW_PAYPAL || "100") : parseFloat(env.MIN_WITHDRAW_BANK || "100");
+  const base2 = parseFloat(env.MIN_WITHDRAW_BANK || "100");
   return isZeroDecimal(currency) ? base2 * 100 : base2;
 }
 var itemView = (i) => ({
@@ -2233,7 +1961,7 @@ var txnView = (t) => ({
   fee_amount: toMajor(t.fee_minor, t.currency),
   net_amount: toMajor(t.net_minor, t.currency),
   refunded_amount: toMajor(t.refunded_minor, t.currency),
-  payment_method: t.provider === "paypal" ? "PayPal" : "Card",
+  payment_method: "Card",
   status: t.status,
   created_at: t.created_at
 });
@@ -2476,17 +2204,14 @@ async function requestWithdrawal(env, request, ctx) {
   await rateLimit(env, `wd:${u.id}`, 5, 36e5);
   const b = await readJson(request);
   const currency = cleanCurrency(b.currency);
-  // PayPal withdrawals are switched off; bank transfer (and automatic Stripe payouts) only
+  // Bank transfer (and automatic Stripe payouts) only
   const method = b.method === "bank" ? "bank" : null;
-  if (!method) throw bad(b.method === "paypal" ? "PayPal withdrawals are no longer available. Please withdraw by bank transfer." : "Choose bank transfer");
+  if (!method) throw bad("Choose bank transfer");
   const amount = toMinor(b.amount, currency);
   const min = minWithdraw(env, method, currency);
-  if (amount < toMinor(min, currency)) throw bad(`Minimum for ${method === "paypal" ? "PayPal" : "bank"} is ${min} ${currency}`);
+  if (amount < toMinor(min, currency)) throw bad(`Minimum withdrawal is ${min} ${currency}`);
   let destination, country, bankDetails = null;
-  if (method === "paypal") {
-    destination = emailOf(b.paypal_email);
-    country = "PayPal";
-  } else {
+  {
     country = str(b.country, { max: 60, required: true, field: "Country" });
     const d = {};
     for (const k of BANK_FIELDS) {
@@ -2506,7 +2231,7 @@ async function requestWithdrawal(env, request, ctx) {
      WHERE (SELECT COALESCE(SUM(amount_minor), 0) FROM ledger WHERE user_id = ?2 AND currency = ?3 AND (available_at IS NULL OR available_at <= ?10))
          - (SELECT COALESCE(SUM(amount_minor), 0) FROM withdrawals WHERE user_id = ?2 AND currency = ?3 AND status != 'rejected')
          >= ?4`
-  ).bind(id, u.id, currency, amount, method === "paypal" ? "PayPal" : "Bank Transfer", destination, country, bankDetails, notes, nowIso()).run();
+  ).bind(id, u.id, currency, amount, "Bank Transfer", destination, country, bankDetails, notes, nowIso()).run();
   if (!r.meta.changes) throw bad(`Insufficient available ${currency} balance. New payments are on hold for ${holdDaysFor(env, u)} days before you can withdraw them.`, "insufficient_funds");
   ctx.waitUntil(notifyAdmin(env, "New withdrawal request", [
     `User: ${u.full_name} <${u.email}>`,
@@ -2700,14 +2425,13 @@ async function publicProfile(env, request, code) {
 }
 function publicConfig(env) {
   return json({
-    paypal_client_id: env.PAYPAL_CLIENT_ID || null,
     stripe_publishable_key: env.STRIPE_PUBLISHABLE_KEY || null,
     google_enabled: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
     fee_pct: parseInt(env.PLATFORM_FEE_BPS || "1900", 10) / 100,
     turnstile_site_key: env.TURNSTILE_SECRET_KEY ? env.TURNSTILE_SITE_KEY || null : null,
     referral_pct: parseInt(env.REFERRAL_BPS || "100", 10) / 100,
     min_payment: parseFloat(env.MIN_PAYMENT || "3"),
-    min_withdraw: { paypal: parseFloat(env.MIN_WITHDRAW_PAYPAL || "100"), bank: parseFloat(env.MIN_WITHDRAW_BANK || "100") },
+    min_withdraw: { bank: parseFloat(env.MIN_WITHDRAW_BANK || "100") },
     hold_days: holdDays(env),
     new_account_hold_days: parseFloat(env.NEW_ACCOUNT_HOLD_DAYS || "14"),
     currencies: CURRENCIES
@@ -2747,96 +2471,6 @@ async function apiV1(env, request, path) {
 }
 
 // src/payouts.js
-var FAILED = ["FAILED", "RETURNED", "BLOCKED", "REFUNDED", "REVERSED", "DENIED", "CANCELED"];
-async function sendPayout(env, request, id, ctx) {
-  const admin = await requireAdmin(env, request);
-  const claim = await env.DB.prepare(
-    `UPDATE withdrawals SET payout_status = 'SENDING', payout_error = NULL, updated_at = ?
-     WHERE id = ? AND status = 'approved' AND method = 'PayPal'
-       AND (payout_status IS NULL OR payout_status IN (${FAILED.map(() => "?").join(",")}))`
-  ).bind(nowIso(), id, ...FAILED).run();
-  if (!claim.meta.changes) throw bad("Only approved PayPal withdrawals that have not been sent can be paid out.");
-  const w = await env.DB.prepare("SELECT * FROM withdrawals WHERE id = ?").bind(id).first();
-  const r = await pp(env, "/v1/payments/payouts", {
-    method: "POST",
-    body: {
-      sender_batch_header: {
-        sender_batch_id: `${w.id}-${Date.now()}`,
-        // must be unique per attempt
-        email_subject: "You have a payout from GalaxyVy",
-        email_message: "Your GalaxyVy withdrawal has been sent."
-      },
-      items: [{
-        recipient_type: "EMAIL",
-        receiver: w.destination,
-        sender_item_id: w.id,
-        note: "GalaxyVy withdrawal",
-        amount: { value: majorString(w.amount_minor, w.currency), currency: w.currency }
-      }]
-    }
-  });
-  if (!r.ok || !r.data?.batch_header?.payout_batch_id) {
-    const msg = r.data?.message || r.data?.name || `HTTP ${r.status}`;
-    await env.DB.prepare("UPDATE withdrawals SET payout_status = 'FAILED', payout_error = ? WHERE id = ?").bind(String(msg).slice(0, 300), id).run();
-    await audit(env, admin.id, "payout_send_failed", id, { msg });
-    throw new HttpError(502, `PayPal refused the payout: ${msg}. Is PayPal Payouts enabled on your account?`);
-  }
-  await env.DB.prepare("UPDATE withdrawals SET payout_batch_id = ?, payout_status = 'PENDING' WHERE id = ?").bind(r.data.batch_header.payout_batch_id, id).run();
-  await audit(env, admin.id, "payout_sent", id, { batch: r.data.batch_header.payout_batch_id });
-  return json({ ok: true, payout_status: "PENDING" });
-}
-async function refreshPayout(env, ctx, w) {
-  if (!w.payout_batch_id) return w.payout_status;
-  const r = await pp(env, `/v1/payments/payouts/${encodeURIComponent(w.payout_batch_id)}`);
-  const it = r.ok ? r.data?.items?.[0] : null;
-  if (!it) return w.payout_status;
-  const status = it.transaction_status;
-  if (status === w.payout_status) return status;
-  if (status === "SUCCESS") {
-    const done = await env.DB.prepare(
-      "UPDATE withdrawals SET status = 'completed', payout_status = 'SUCCESS', payout_error = NULL, updated_at = ? WHERE id = ? AND status = 'approved'"
-    ).bind(nowIso(), w.id).run();
-    if (done.meta.changes) {
-      const u = await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(w.user_id).first();
-      if (u?.email) ctx.waitUntil(sendEmail(env, {
-        to: u.email,
-        subject: `Your withdrawal of ${money(w.amount_minor, w.currency)} was sent`,
-        text: `We sent ${money(w.amount_minor, w.currency)} to your PayPal account (${w.destination}).`
-      }));
-    }
-  } else if (FAILED.includes(status) || status === "UNCLAIMED") {
-    const err = it.errors?.message || (status === "UNCLAIMED" ? "The PayPal email has no PayPal account yet. PayPal returns the money after 30 days if it is not claimed." : status);
-    await env.DB.prepare("UPDATE withdrawals SET payout_status = ?, payout_error = ? WHERE id = ?").bind(status, String(err).slice(0, 300), w.id).run();
-    ctx.waitUntil(alert(env, `PayPal payout ${status.toLowerCase()}`, [
-      `Withdrawal ${w.id}: ${money(w.amount_minor, w.currency)} to ${w.destination}`,
-      `Reason: ${err}`,
-      FAILED.includes(status) ? "The money is back in your PayPal. Retry or reject it in the admin panel." : "Ask the user to open a PayPal account with that email."
-    ]));
-  } else {
-    await env.DB.prepare("UPDATE withdrawals SET payout_status = ? WHERE id = ?").bind(status, w.id).run();
-  }
-  return status;
-}
-async function refreshPayoutRoute(env, request, id, ctx) {
-  await requireAdmin(env, request);
-  const w = await env.DB.prepare("SELECT * FROM withdrawals WHERE id = ?").bind(id).first();
-  if (!w) throw notFound("Withdrawal not found");
-  return json({ payout_status: await refreshPayout(env, ctx, w) });
-}
-async function payoutEvent(env, ctx, event) {
-  if (!event.event_type?.startsWith("PAYMENT.PAYOUTS-ITEM.") && !event.event_type?.startsWith("PAYMENT.PAYOUTSBATCH.")) return false;
-  const res = event.resource || {};
-  const batch = res.payout_batch_id || res.batch_header?.payout_batch_id;
-  const w = batch && await env.DB.prepare("SELECT * FROM withdrawals WHERE payout_batch_id = ?").bind(batch).first();
-  if (w) await refreshPayout(env, ctx, w);
-  return true;
-}
-async function pollPayouts(env, ctx) {
-  const { results } = await env.DB.prepare(
-    "SELECT * FROM withdrawals WHERE payout_batch_id IS NOT NULL AND payout_status IN ('PENDING','ONHOLD','UNCLAIMED') AND status = 'approved' ORDER BY updated_at LIMIT 10"
-  ).all();
-  for (const w of results) await refreshPayout(env, ctx, w).catch((e) => console.error("payout poll", e));
-}
 
 // src/account.js
 async function checkPassword(env, u, password) {
@@ -2961,7 +2595,7 @@ async function updateWithdrawal(env, request, id, ctx) {
      WHERE id = ? AND status IN (${from.map(() => "?").join(",")})
        AND (? != 'rejected' OR payout_status IS NULL OR payout_status IN ('FAILED','RETURNED','BLOCKED','REFUNDED','REVERSED','DENIED','CANCELED'))`
   ).bind(b.status, note, nowIso(), id, ...from, b.status).run();
-  if (!r.meta.changes) throw bad("This request was already handled, has a PayPal payout in progress, or does not exist. Refresh the list.");
+  if (!r.meta.changes) throw bad("This request was already handled, or does not exist. Refresh the list.");
   const w = await env.DB.prepare("SELECT w.*, u.email FROM withdrawals w JOIN users u ON u.id = w.user_id WHERE w.id = ?").bind(id).first();
   if (w?.email) {
     const what = { approved: "was approved and will be sent soon", rejected: "was rejected and the money is back in your balance", completed: "has been paid" }[b.status];
@@ -3174,7 +2808,7 @@ async function listTransactions(env, request) {
       fee_amount: toMajor(t.fee_minor, t.currency),
       net_amount: toMajor(t.net_minor, t.currency),
       referral_amount: toMajor(t.referral_minor, t.currency),
-      payment_method: t.provider === "paypal" ? "PayPal" : "Card",
+      payment_method: "Card",
       status: t.status
     }))
   });
@@ -3419,7 +3053,7 @@ async function dailyDigest(env) {
   await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('digest_day', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(today).run();
   const since = new Date(now.getTime() - 864e5).toISOString();
   const q = (sql, ...a) => env.DB.prepare(sql).bind(...a);
-  const [pending, approved, failedHooks, mismatches, signups, volume, negative, failedPayouts] = await env.DB.batch([
+  const [pending, approved, failedHooks, mismatches, signups, volume, negative] = await env.DB.batch([
     q("SELECT currency, COUNT(*) AS n, SUM(amount_minor) AS total, MIN(created_at) AS oldest FROM withdrawals WHERE status = 'pending' GROUP BY currency"),
     q("SELECT COUNT(*) AS n FROM withdrawals WHERE status = 'approved'"),
     q("SELECT COUNT(*) AS n FROM webhook_deliveries WHERE status = 'failed' AND created_at >= ?", since),
@@ -3429,8 +3063,7 @@ async function dailyDigest(env) {
     q(`SELECT COUNT(*) AS n FROM (SELECT user_id, currency, SUM(amt) AS b FROM (
          SELECT user_id, currency, amount_minor AS amt FROM ledger
          UNION ALL SELECT user_id, currency, -amount_minor FROM withdrawals WHERE status != 'rejected'
-       ) GROUP BY user_id, currency HAVING b < 0)`),
-    q("SELECT COUNT(*) AS n FROM withdrawals WHERE status = 'approved' AND payout_status IN ('FAILED','RETURNED','BLOCKED','DENIED','UNCLAIMED')")
+       ) GROUP BY user_id, currency HAVING b < 0)`)
   ]);
   const lines = [];
   const vol = volume.results.map((v) => `${money(v.gross, v.currency)} (${v.n} payments, fees ${money(v.fees, v.currency)})`);
@@ -3440,7 +3073,6 @@ async function dailyDigest(env) {
     lines.push(`Pending withdrawals: ${p.n} \xD7 ${p.currency} = ${money(p.total, p.currency)} (oldest ${days} day${days === 1 ? "" : "s"})`);
   }
   if (approved.results[0].n) lines.push(`Approved, not yet paid: ${approved.results[0].n}`);
-  if (failedPayouts.results[0].n) lines.push(`\u26A0\uFE0F PayPal payouts needing attention: ${failedPayouts.results[0].n}`);
   if (failedHooks.results[0].n) lines.push(`\u26A0\uFE0F Merchant webhooks that failed after all retries: ${failedHooks.results[0].n}`);
   if (mismatches.results[0].n) lines.push(`\u26A0\uFE0F Payment amount mismatches: ${mismatches.results[0].n}`);
   if (negative.results[0].n) lines.push(`\u26A0\uFE0F Merchants with a negative balance: ${negative.results[0].n}`);
@@ -3454,22 +3086,6 @@ function checkCsrf(request, env) {
   const allowed = [self, env.APP_URL && env.APP_URL.replace(/\/$/, "")].filter(Boolean);
   if (origin && !allowed.includes(origin)) throw new HttpError(403, "Cross-site request blocked", "csrf");
   if (request.headers.get("X-Requested-With") !== "VyCheckout") throw new HttpError(403, "Missing request header", "csrf");
-}
-async function paypalWebhook(env, request, ctx) {
-  const raw = await request.text();
-  let event;
-  try {
-    event = JSON.parse(raw);
-  } catch {
-    return new Response("bad json", { status: 400 });
-  }
-  if (!env.PAYPAL_WEBHOOK_ID) return new Response("not configured", { status: 503 });
-  if (!await verifyPayPalWebhook(env, request, event)) {
-    console.warn("PayPal webhook signature rejected");
-    return new Response("invalid signature", { status: 400 });
-  }
-  await paypalOneTimeEvent(env, ctx, event) || await paypalSubscriptionEvent(env, ctx, event) || await payoutEvent(env, ctx, event);
-  return new Response("ok");
 }
 async function stripeWebhook(env, request, ctx) {
   const raw = await request.text();
@@ -3485,7 +3101,6 @@ async function route(request, env, ctx) {
   const url = new URL(request.url);
   const p = url.pathname;
   const m = request.method;
-  if (m === "POST" && p === "/webhooks/paypal") return paypalWebhook(env, request, ctx);
   if (m === "POST" && p === "/webhooks/stripe") return stripeWebhook(env, request, ctx);
   if (p.startsWith("/api/v1/")) return apiV1(env, request, p);
   if (m === "GET" && p === "/api/auth/google/start") return googleStart(env, request);
@@ -3495,8 +3110,6 @@ async function route(request, env, ctx) {
   if ((m === "GET" || m === "HEAD") && /^\/api\/posts\/[A-Za-z0-9-]{1,64}\/photo$/.test(p)) return postPhoto(env, request, p.split("/")[3]);
   if ((m === "GET" || m === "HEAD") && p.startsWith("/api/posts/preview/")) return previewPhoto(env, request, p.slice("/api/posts/preview/".length));
   if ((m === "GET" || m === "HEAD") && p.startsWith("/api/download/")) return download(env, request, p.slice("/api/download/".length));
-  // PayPal checkout is switched off: cards (Stripe) only. PayPal webhooks above still settle anything already in flight.
-  if (p.startsWith("/api/pay/paypal/")) return json({ error: "PayPal is no longer available. Please pay by card.", code: "paypal_off" }, 410);
   if (m !== "GET" && m !== "HEAD") checkCsrf(request, env);
   switch (`${m} ${p}`) {
     case "GET /api/config":
@@ -3571,18 +3184,10 @@ async function route(request, env, ctx) {
       return revokeApiKey(env, request);
     case "PUT /api/webhook":
       return setWebhook(env, request);
-    case "POST /api/pay/paypal/order":
-      return paypalCreateOrder(env, request);
-    case "POST /api/pay/paypal/capture":
-      return paypalCapture(env, request, ctx);
     case "POST /api/pay/stripe/intent":
       return stripeCreateIntent(env, request);
     case "POST /api/pay/stripe/confirm":
       return stripeConfirm(env, request, ctx);
-    case "POST /api/pay/paypal/subscribe":
-      return paypalSubscribeStart(env, request);
-    case "POST /api/pay/paypal/subscribe/activate":
-      return paypalSubscribeActivate(env, request, ctx);
     case "POST /api/pay/stripe/subscribe":
       return stripeSubscribe(env, request);
     case "POST /api/pay/stripe/subscribe/confirm":
@@ -3621,8 +3226,6 @@ async function route(request, env, ctx) {
     if (res === "public" && m === "GET" && rid === "profiles" && seg[3]) return publicProfile(env, request, seg[3]);
     if (res === "admin" && rid === "withdrawals" && seg[3] && m === "POST") {
       if (!seg[4]) return updateWithdrawal(env, request, seg[3], ctx);
-      if (seg[4] === "payout") return sendPayout(env, request, seg[3], ctx);
-      if (seg[4] === "payout-refresh") return refreshPayoutRoute(env, request, seg[3], ctx);
     }
     if (res === "admin" && rid === "reports" && seg[3] && seg[4] && m === "POST") return resolveReport(env, request, seg[3], seg[4]);
     if (res === "admin" && rid === "users" && seg[3]) {
@@ -3663,7 +3266,7 @@ var index_default = {
       return json({ error: "Something went wrong. Please try again." }, 500);
     }
   },
-  // Every 5 minutes: retry merchant webhooks, check PayPal payouts, daily admin summary, tidy up
+  // Every 5 minutes: retry merchant webhooks, automatic payouts, daily admin summary, tidy up
   async scheduled(event, env, ctx) {
     const job = async (name, fn) => {
       try {
@@ -3674,7 +3277,6 @@ var index_default = {
     };
     ctx.waitUntil((async () => {
       await job("webhooks", () => retryDueWebhooks(env));
-      await job("payouts", () => pollPayouts(env, ctx));
       await job("auto-payouts", () => autoPayouts(env, ctx));
       await job("digest", () => dailyDigest(env));
       await job("subscriptions", () => cleanupPending(env));

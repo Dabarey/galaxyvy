@@ -39,20 +39,18 @@
   // Retries merchant webhooks and cleans up expired sessions every 5 minutes
   "triggers": { "crons": ["*/5 * * * *"] },
 
-  // Public settings. Secrets (PayPal/Stripe/Google secret keys, Resend key) are set with
+  // Public settings. Secrets (Stripe/Google secret keys, Resend key) are set with
   // `npx wrangler secret put NAME` — see README.md. Never put secrets in this file.
   "vars": {
     "APP_URL": "https://galaxyvy.com",
     // Every other address (vycheckout.com, www.) forwards here; /api and /webhooks keep working where they are
     "CANONICAL_HOST": "galaxyvy.com",
     "ADMIN_EMAILS": "dabarey24@gmail.com",
-    "PAYPAL_ENV": "live",
     "GOOGLE_CLIENT_ID": "402119272532-mnjbdlc3do91ajqla1n31fmc0nrn0ps2.apps.googleusercontent.com",
     "STRIPE_PUBLISHABLE_KEY": "pk_live_51UVM7RE3CWf6gugiYjiGjlCY3ABll9eDExXPI6O3uW6NYF6lHqSQBQzDHwWaOtMwf7Y4GcnYkfWS1Xo5W0mH0tLc008AkP74jR",
     "EMAIL_FROM": "GalaxyVy <noreply@galaxyvy.com>",
     "PLATFORM_FEE_BPS": "1900",
     "REFERRAL_BPS": "100",
-    "MIN_WITHDRAW_PAYPAL": "100",
     "MIN_WITHDRAW_BANK": "100",
     "MAX_PAYMENT": "10000",
     "HOLD_DAYS": "7",

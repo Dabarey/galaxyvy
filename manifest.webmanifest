@@ -1,7 +1,7 @@
 {
   "name": "GalaxyVy",
   "short_name": "GalaxyVy",
-  "description": "Payment links for creators — get paid by card or PayPal.",
+  "description": "Payment links for creators — get paid by card.",
   "id": "/",
   "start_url": "/?source=app",
   "scope": "/",
