@@ -1414,13 +1414,12 @@ async function renderUserDash() {
     <button class="sbb" onclick="spU('p-api',this)"><span class="si">⚡</span>API Keys</button>
     <button class="sbb" onclick="spU('p-account',this)"><span class="si">⚙️</span>Account</button>
     <div class="sb-lbl">Payments</div>
-    <button class="sbb" onclick="spU('p-cols',this)"><span class="si">📋</span>Collections</button>
+    <button class="sbb" onclick="spU('p-cols',this)"><span class="si">🌍</span>Public links</button>
     <button class="sbb" onclick="spU('p-subs',this)"><span class="si">🔄</span>Subscriptions</button>
-    <button class="sbb" onclick="spU('p-lnks',this)"><span class="si">🔗</span>Pay Links</button>
+    <button class="sbb" onclick="spU('p-lnks',this)"><span class="si">🔒</span>Private links</button>
     <button class="sbb" onclick="spU('p-posts',this)"><span class="si">📸</span>Posts</button>
     <button class="sbb" onclick="spU('p-codes',this)"><span class="si">🏷️</span>Discount codes</button>
     <div class="sb-lbl">Create</div>
-    <button class="sbb" onclick="spU('p-nc',this)"><span class="si">➕</span>New Collection</button>
     <button class="sbb" onclick="spU('p-ns',this)"><span class="si">➕</span>New Subscription</button>
     <button class="sbb" onclick="spU('p-nl',this)"><span class="si">➕</span>New Pay Link</button>
     <div class="sb-lbl">Finance</div>
@@ -1496,14 +1495,14 @@ async function renderUserDash() {
       <button class="bxs feed-more" id="feed-more" style="display:none" onclick="loadMoreFeed(this)">Load more</button>
     </div>
     <!-- COLLECTIONS -->
-    <div class="panel" id="p-cols">${listBar('p-cols')}<div class="pt">Collections</div><div class="ps">One-time payment campaigns</div><div class="cg" id="cols-g"><div class="empty"><div class="empty-ic">📋</div><p>Loading…</p></div></div></div>
+    <div class="panel" id="p-cols">${listBar('p-cols')}<div class="pt">Public links</div><div class="ps">Shown on your profile, in your followers’ feed and in Discover</div><div class="cg" id="cols-g"><div class="empty"><div class="empty-ic">📋</div><p>Loading…</p></div></div></div>
     <!-- SUBSCRIPTIONS -->
     <div class="panel" id="p-subs">${listBar('p-subs')}<div class="pt">Subscriptions</div><div class="ps">Recurring billing plans</div><div class="cg" id="subs-g"><div class="empty"><div class="empty-ic">🔄</div><p>Loading…</p></div></div>
       <div class="mt2 sh2"><h3>Subscribers</h3></div>
       <div class="tw"><table><thead><tr><th>Started</th><th>Subscriber</th><th>Plan</th><th>Amount</th><th>Method</th><th>Status</th><th></th></tr></thead><tbody id="subs-tbl"></tbody></table></div>
     </div>
     <!-- PAY LINKS -->
-    <div class="panel" id="p-lnks">${listBar('p-lnks')}<div class="pt">Payment Links</div><div class="ps">Shareable checkout links</div><div class="cg" id="lnks-g"><div class="empty"><div class="empty-ic">🔗</div><p>Loading…</p></div></div></div>
+    <div class="panel" id="p-lnks">${listBar('p-lnks')}<div class="pt">Private links</div><div class="ps">Only people you send the link to can see these</div><div class="cg" id="lnks-g"><div class="empty"><div class="empty-ic">🔗</div><p>Loading…</p></div></div></div>
     <!-- POSTS -->
     <div class="panel" id="p-posts">
       ${newBar('p-posts')}
@@ -1585,10 +1584,12 @@ async function renderUserDash() {
       <div class="pt">New Payment Link</div><div class="ps">Fill in details — pay now or share the link</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;max-width:860px;">
         <div class="fs"><h3>Link details</h3>
-          <div class="fg"><label>Title</label><input type="text" id="nl-n" placeholder="e.g. Invoice #1042" oninput="nlPreview()"></div>
+          <div class="fg"><label>Title</label><input type="text" id="nl-n" placeholder="e.g. Chocolate cake, or Invoice #1042" oninput="nlPreview()"></div>
+          <div class="fg"><label class="ship-toggle"><input type="checkbox" id="nl-pub" checked onchange="nlPubToggle()"><span>🌍 Show on my profile, followers’ feed &amp; Discover</span></label>
+            <div class="photo-hint" id="nl-pub-hint">Public — anyone can find and buy it. Turn off for a private link (like an invoice) that only people you send it to can see.</div></div>
           <div class="fg2">
             <div class="fg"><label>Amount</label><div class="cw"><span class="cf" id="nl-flag">💲</span><input type="number" id="nl-a" placeholder="0.00" min="3" step="0.01" style="padding-left:2.2rem" oninput="nlPreview()"></div></div>
-            <div class="fg"><label>Expires In</label><select id="nl-e"><option value="0">Never</option><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option></select></div>
+            <div class="fg" id="nl-e-wrap" style="display:none"><label>Expires In</label><select id="nl-e"><option value="0">Never</option><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option></select></div>
           </div>
 
           <div class="fg"><label>Currency</label><select id="nl-c" onchange="updateFlag('nl-c','nl-flag');nlPreview()">
@@ -1600,7 +1601,7 @@ async function renderUserDash() {
             <div class="ship-fee-wrap" id="nl-sf-wrap" style="display:none"><label>Shipping fee (optional)</label><input type="number" id="nl-sf" placeholder="0.00 = free shipping" min="0" step="0.01"><div class="photo-hint">Added to the price at checkout. The <span class="fee-pct">19%</span> platform fee applies to the total.</div></div></div>
           <div class="fg"><label>Photo (optional)</label><div class="photo-pick"><div class="photo-thumb" id="nl-ph-th">📷</div><div><button type="button" class="bxs" onclick="pickPhoto('nl')">Add photo</button> <button type="button" class="bxs rd" id="nl-ph-rm" style="display:none" onclick="clearPhoto('nl')">Remove</button><div class="photo-hint">Shown in your followers’ feed and on the payment page.</div></div></div></div>
           <div class="fg"><label>Digital file (optional)</label><div class="photo-pick"><div class="photo-thumb" id="nl-fl-th">📎</div><div><button type="button" class="bxs" onclick="pickFile('nl')">Add file</button> <button type="button" class="bxs rd" id="nl-fl-rm" style="display:none" onclick="clearFile('nl')">Remove</button><div class="photo-hint" id="nl-fl-name">PDF, ebook, music, zip… (max 25 MB). Buyers get a download link right after paying.</div></div></div></div>
-          <div class="fg"><label>Note (optional)</label><textarea id="nl-no" placeholder="Extra context for payer"></textarea></div>
+          <div class="fg"><label id="nl-no-l">Description (optional)</label><textarea id="nl-no" placeholder="What is this for?"></textarea></div>
           <div class="fee-note" id="nl-fee"></div>
           <button class="ba" id="nl-btn" onclick="createLink()">Save &amp; Get Link</button>
         </div>
@@ -1795,8 +1796,8 @@ async function renderUserDash() {
   // Mobile nav
   g('mnav-items').innerHTML = `
     <button class="mnb active" id="mn-home" onclick="spMU('p-home','mn-home')"><span class="mnic">🏠</span>Home</button>
-    <button class="mnb" id="mn-cols" onclick="spMU('p-cols','mn-cols')"><span class="mnic">📋</span>Collect</button>
-    <button class="mnb" id="mn-new" onclick="spMU('p-nc','mn-new')"><span class="mnic">➕</span>New</button>
+    <button class="mnb" id="mn-cols" onclick="spMU('p-cols','mn-cols')"><span class="mnic">🔗</span>Links</button>
+    <button class="mnb" id="mn-new" onclick="spMU('p-nl','mn-new')"><span class="mnic">➕</span>New</button>
     <button class="mnb" id="mn-fin" onclick="toggleFinMenu(event)"><span class="mnic">💼</span>Finance</button>`;
   if (!g('fin-menu')) {
     const fm = document.createElement('div');
@@ -2493,11 +2494,11 @@ document.addEventListener('click', function(e) {
 function renderCols(cols, txns) {
   const g2 = g('cols-g');
   if (!g2) return;
-  if (!cols.length) { g2.innerHTML = empt('📋', 'No collections yet.'); return; }
+  if (!cols.length) { g2.innerHTML = empt('🌍', 'No public links yet.'); return; }
   g2.innerHTML = cols.map(c => {
     const cnt = txns.filter(t => t.item_id === c.id && t.status !== 'refunded').length;
     return `<div class="cc"><div class="cct bl"></div>
-      <span class="cbdg bbl">Collection</span>
+      <span class="cbdg bbl">Public</span>
       <div class="cn">${esc(c.name)}</div>
       <div class="ca">${c.custom_amount ? 'Any amount' : fmtAmt(c.amount, c.currency)} <small style="font-size:.68rem;color:var(--ink2)">${esc(c.currency || 'USD')}</small></div>
       <div class="cd">${esc(c.description || '')}</div>
@@ -2748,14 +2749,14 @@ function renderRef(refs, refEarned) {
 
 // Panel switcher bars
 function listBar(active) {
-  const items = [['p-cols', '📋 Collections'], ['p-subs', '🔄 Subscriptions'], ['p-lnks', '🔗 Pay Links']];
-  const newFor = { 'p-cols': 'p-nc', 'p-subs': 'p-ns', 'p-lnks': 'p-nl' }[active];
+  const items = [['p-cols', '🌍 Public'], ['p-lnks', '🔒 Private'], ['p-subs', '🔄 Subscriptions']];
+  const newFor = { 'p-cols': 'p-nl', 'p-subs': 'p-ns', 'p-lnks': 'p-nl' }[active];
   return '<div class="qbar">' + items.map(([id, l]) =>
     `<button class="qb${id === active ? ' on' : ''}" onclick="quickNav('${id}')">${l}</button>`).join('') +
     `<button class="qb new" onclick="quickNav('${newFor}')">➕ New</button></div>`;
 }
 function newBar(active) {
-  const items = [['p-nc', 'Collection'], ['p-ns', 'Subscription'], ['p-nl', 'Pay Link'], ['p-posts', 'Post']];
+  const items = [['p-nl', 'Pay Link'], ['p-ns', 'Subscription'], ['p-posts', 'Post']];
   return '<div class="qbar"><span class="qbar-l">New</span>' + items.map(([id, l]) =>
     `<button class="qb${id === active ? ' on' : ''}" onclick="quickNav('${id}')">${l}</button>`).join('') + '</div>';
 }
@@ -2770,14 +2771,15 @@ function quickNav(id) {
 // CREATE ITEMS
 // ═══════════════════════════════════════════════
 // Saves an item. If the create form already saved this exact item for a preview payment, reuses it.
-async function saveItem(type, body, btnId, btnText) {
-  const ph = _photo[PHOTO_PREFIX[type]];
+async function saveItem(type, body, btnId, btnText, prefix, previewKey) {
+  prefix = prefix || PHOTO_PREFIX[type]; previewKey = previewKey || type;
+  const ph = _photo[prefix];
   if (ph) body.image_key = ph.key;
-  Object.assign(body, shipSettings(PHOTO_PREFIX[type]));
-  const fl = _file[PHOTO_PREFIX[type]];
+  Object.assign(body, shipSettings(prefix));
+  const fl = _file[prefix];
   if (fl) body.file_key = fl.key;
-  const sig = [body.name, body.amount, body.currency, body.image_key || '', body.ship_required ? 'ship' + (body.ship_fee || 0) : '', body.file_key || ''].join('|');
-  const pre = _previewSaved[type];
+  const sig = [type, body.name, body.amount, body.currency, body.image_key || '', body.ship_required ? 'ship' + (body.ship_fee || 0) : '', body.file_key || ''].join('|');
+  const pre = _previewSaved[previewKey];
   let item;
   if (pre && pre.sig === sig) {
     item = { id: pre.id };
@@ -2788,7 +2790,7 @@ async function saveItem(type, body, btnId, btnText) {
     if (!d) return null;
     item = d.item;
   }
-  delete _previewSaved[type];
+  delete _previewSaved[previewKey];
   return item;
 }
 
@@ -2819,15 +2821,28 @@ async function createSub() {
   await loadUserData();
 }
 
+function nlPublic() { const c = g('nl-pub'); return !c || c.checked; }
+function nlPubToggle() {
+  const pub = nlPublic();
+  if (g('nl-pub-hint')) g('nl-pub-hint').textContent = pub
+    ? 'Public — anyone can find and buy it. Turn off for a private link (like an invoice) that only people you send it to can see.'
+    : 'Private — only people you send the link to can see it. It can expire and isn’t shown on your profile or in Discover.';
+  if (g('nl-e-wrap')) g('nl-e-wrap').style.display = pub ? 'none' : '';
+  if (g('nl-no-l')) g('nl-no-l').textContent = pub ? 'Description (optional)' : 'Note for the payer (optional)';
+  if (g('nl-no')) g('nl-no').placeholder = pub ? 'What is this for?' : 'Extra context for the payer';
+}
 async function createLink() {
   if (!currentUser) { toast('Please log in first', 'er'); return; }
   const name = gi('nl-n'), amt = parseFloat(gi('nl-a') || '0'), cur = gi('nl-c') || 'USD', note = gi('nl-no');
   const expires_days = parseInt(gi('nl-e') || '0', 10);
   if (!name) { toast('Enter a title for your link', 'er'); g('nl-n')?.focus(); return; }
   if (!amt || amt < minPay(cur)) { toast('Enter an amount (minimum ' + fmtAmt(minPay(cur), cur) + ')', 'er'); g('nl-a')?.focus(); return; }
-  const item = await saveItem('lnk', { name, amount: amt, currency: cur, note, expires_days }, 'nl-btn', 'Save &amp; Get Link');
+  const pub = nlPublic();
+  const item = pub
+    ? await saveItem('col', { name, amount: amt, currency: cur, description: note }, 'nl-btn', 'Save &amp; Get Link', 'nl', 'lnk')
+    : await saveItem('lnk', { name, amount: amt, currency: cur, note, expires_days }, 'nl-btn', 'Save &amp; Get Link');
   if (!item) return;
-  showCreatedLink('Payment link ready!', name, coUrl('lnk', item.id));
+  showCreatedLink(pub ? 'Link ready — it’s on your profile!' : 'Private payment link ready!', name, coUrl(pub ? 'col' : 'lnk', item.id));
   ['nl-n', 'nl-a', 'nl-no'].forEach(id => { if (g(id)) g(id).value = ''; });
   clearPhoto('nl'); clearShip('nl'); clearFile('nl');
   if (g('nl-pay-box')) g('nl-pay-box').style.display = 'none';
@@ -3996,14 +4011,17 @@ function _showPreview(boxId, containerId, titleId, nameVal, amtVal, curVal, sour
 }
 
 async function ensurePreviewItem(type, item) {
-  const ph = _photo[PHOTO_PREFIX[type]];
-  const sig = [item.name, item.amount, item.currency, ph ? ph.key : ''].join('|');
-  if (_previewSaved[type] && _previewSaved[type].sig === sig) return _previewSaved[type].id;
-  const body = { type, name: item.name, amount: item.amount, currency: item.currency };
-  if (ph) body.image_key = ph.key;
+  const prefix = PHOTO_PREFIX[type];
+  // The pay link form makes a public link (collection) when "Show on my profile" is on
+  const realType = type === 'lnk' && nlPublic() ? 'col' : type;
+  const body = { type: realType, name: item.name, amount: item.amount, currency: item.currency };
+  const ph = _photo[prefix]; if (ph) body.image_key = ph.key;
+  if (type !== 'sub') { Object.assign(body, shipSettings(prefix)); const fl = _file[prefix]; if (fl) body.file_key = fl.key; }
   if (type === 'col') body.description = gi('nc-d');
   if (type === 'sub') { body.description = gi('ns-d'); body.cycle = gi('ns-cy') || 'MONTHLY'; }
-  if (type === 'lnk') { body.note = gi('nl-no'); body.expires_days = parseInt(gi('nl-e') || '0', 10); }
+  if (type === 'lnk') { if (realType === 'col') body.description = gi('nl-no'); else { body.note = gi('nl-no'); body.expires_days = parseInt(gi('nl-e') || '0', 10); } }
+  const sig = [realType, body.name, body.amount, body.currency, body.image_key || '', body.ship_required ? 'ship' + (body.ship_fee || 0) : '', body.file_key || ''].join('|');
+  if (_previewSaved[type] && _previewSaved[type].sig === sig) return _previewSaved[type].id;
   const d = await api('POST', '/api/items', body);
   _previewSaved[type] = { sig, id: d.item.id };
   return d.item.id;
@@ -4223,7 +4241,7 @@ else boot();
     <details><summary>Which currencies can I charge in?</summary><p>USD, EUR, GBP, AUD, CAD, SGD, JPY, MXN and HKD. Buyers pay in the currency you choose and you're paid out in that currency.</p></details>
 
     <h2>Selling</h2>
-    <details><summary>Collections, subscriptions and pay links — what's the difference?</summary><p><b>Collections</b> are public products or fundraisers that appear on your profile and in your followers' feeds. <b>Subscriptions</b> charge buyers automatically every week, month, quarter or year until they cancel. <b>Pay links</b> are one-off links, like an invoice, that you send to one person; they can expire.</p></details>
+    <details><summary>Pay links, subscriptions and posts — what's the difference?</summary><p><b>Pay links</b> charge once. Leave <b>Show on my profile</b> on to sell something publicly — it appears on your profile, in your followers' feed and in Discover. Turn it off for a private link, like an invoice, that only people you send it to can see; private links can expire. <b>Subscriptions</b> charge buyers automatically every week, month, quarter or year until they cancel. <b>Posts</b> are photos for your followers, and can be locked for subscribers only.</p></details>
     <details><summary>How do subscriber-only posts work?</summary><p>Create a subscription plan (for example $5 a month), then go to <b>Posts</b>, add a photo and keep <b>Subscribers only</b> ticked. Everyone else sees a 🔒 and your plans; people who subscribe to any of your plans can see all your locked posts. Subscribers log in with the email they subscribed with. If they cancel, they keep access until the end of the period they paid for.</p></details>
     <details><summary>How do I sell a digital product (ebook, course, music)?</summary><p>When you create a collection or pay link, tap <b>Add file</b> and upload it (up to 25 MB). After paying, the buyer gets a download button straight away and a download link in their receipt email.</p></details>
     <details><summary>How does shipping work?</summary><p>Tick <b>Needs shipping</b> when you create an item and optionally add a shipping fee. Buyers then enter a delivery address. You'll see it in Payments → Transactions; once you've sent the order, tap <b>Mark shipped</b> and add the courier and tracking number — the buyer is emailed automatically.</p></details>
