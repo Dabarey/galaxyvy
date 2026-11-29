@@ -2994,14 +2994,27 @@ function renderConnect(u) {
 function renderSellBanner(u) {
   const el = g('sell-banner'); if (!el) return;
   const c = u && u.connect;
+  const pending = c && c.manual && c.manual.status === 'pending';
   el.innerHTML = c && c.required && !c.can_sell
-    ? `<div class="wbox ship-banner" style="margin-bottom:1rem"><span>💳 <strong>Set up payouts to start selling.</strong> Buyers can’t pay your links until you connect Stripe.</span><button class="bxs" onclick="quickNav('p-wd')">Set up</button></div>`
+    ? (pending
+      ? `<div class="ibox ship-banner" style="margin-bottom:1rem"><span>⏳ <strong>Seller request under review.</strong> We’ll email you when you can take payments.</span></div>`
+      : `<div class="wbox ship-banner" style="margin-bottom:1rem"><span>💳 <strong>Set up payouts to start selling.</strong> Buyers can’t pay your links until then.</span><button class="bxs" onclick="quickNav('p-wd')">Set up</button></div>`)
     : '';
 }
 function renderConnectRequired(u, c, box) {
   const a = c.account;
   if (c.manual) {
     const cn = (g('wd-cnt')?.querySelector('option[value="' + c.manual.country + '"]')?.textContent) || c.manual.country;
+    if (c.manual.status === 'pending') {
+      box.innerHTML = '<div class="ibox" style="margin-bottom:.8rem;display:block"><b>⏳ Request sent · ' + esc(cn) + '</b>' +
+        '<div style="font-size:.78rem;margin-top:.3rem;line-height:1.5">Our team is reviewing your request to sell with bank transfer payouts. We’ll email you when it’s approved — usually within 1–2 days. Until then, buyers can’t pay your links.</div></div>';
+      return;
+    }
+    if (c.manual.status === 'rejected') {
+      box.innerHTML = '<div class="wbox" style="margin-bottom:.8rem;display:block"><b>Your seller request wasn’t approved</b>' +
+        '<div style="font-size:.78rem;margin-top:.3rem;line-height:1.5">Check the email we sent for the reason. You can still post, follow and buy. Questions? Write to support@galaxyvy.com.</div></div>';
+      return;
+    }
     box.innerHTML = '<div class="gbox" style="margin-bottom:.8rem;display:block"><b>🏦 Bank transfer payouts · ' + esc(cn) + '</b>' +
       '<div style="font-size:.78rem;margin-top:.3rem;line-height:1.5">Stripe can’t pay out to your country yet, so your sales collect here. After the payment hold, withdraw by bank transfer below (minimum ' + fmtAmt(minWd('bank', 'USD'), 'USD') + '). Verify your identity before your first withdrawal.</div></div>';
     return;
@@ -3022,9 +3035,10 @@ function renderConnectRequired(u, c, box) {
   box.innerHTML = '<div class="fs" style="margin-bottom:.8rem"><h3 style="margin-bottom:.35rem">💳 Set up payouts to start selling</h3>' +
     '<div style="font-size:.78rem;color:var(--ink2);line-height:1.5;margin-bottom:.7rem">To take payments, connect a free Stripe account (about 5 minutes: your ID and bank details). Buyers’ payments then go straight to you, minus the platform fee, and Stripe pays your bank automatically.</div>' +
     '<div class="fg" style="max-width:280px"><label>Where do you live?</label><select id="cn-country" onchange="cnCountry()"><option value="">Choose your country…</option>' + opts + '<option value="OTHER">My country isn’t listed</option></select></div>' +
-    '<div class="ibox" id="cn-other" style="display:none;margin-bottom:.6rem;flex-direction:column;align-items:stretch">🌍 <span>Stripe can’t pay out to your country yet. You can still sell: your sales collect on GalaxyVy and you withdraw them by bank transfer from this page (after the payment hold, minimum ' + fmtAmt(minWd('bank', 'USD'), 'USD') + ').</span>' +
+    '<div class="ibox" id="cn-other" style="display:none;margin-bottom:.6rem;flex-direction:column;align-items:stretch">🌍 <span>Stripe can’t pay out to your country yet. You can ask us to let you sell with bank transfer payouts: your sales collect on GalaxyVy and you withdraw them by bank transfer from this page (after the payment hold, minimum ' + fmtAmt(minWd('bank', 'USD'), 'USD') + '). Our team reviews each request.</span>' +
       '<div class="fg" style="max-width:280px;margin-top:.6rem"><label>Your country</label><select id="cn-manual-c"><option value="">Choose…</option>' + manualCountryOpts(c.countries) + '</select></div>' +
-      '<button class="ba" id="cn-manual-btn" onclick="useManualPayouts()">Use bank transfer payouts</button></div>' +
+      '<div class="fg"><label>What will you sell? (optional)</label><textarea id="cn-manual-note" maxlength="500" rows="2" placeholder="e.g. handmade jewellery, digital art, fan subscription"></textarea></div>' +
+      '<button class="ba" id="cn-manual-btn" onclick="useManualPayouts()">Send request</button></div>' +
     '<button class="ba" id="cn-btn" onclick="startConnect()"' + (u.email_verified ? '' : ' disabled') + '>Set up payouts</button>' +
     (u.email_verified ? '' : '<div style="font-size:.75rem;color:var(--ink3);margin-top:.4rem">Confirm your email address first.</div>') + '</div>';
 }
@@ -3038,7 +3052,7 @@ async function useManualPayouts() {
   const c = g('cn-manual-c')?.value;
   if (!c) { toast('Choose your country', 'er'); return; }
   const b = g('cn-manual-btn'); if (b) b.disabled = true;
-  try { await api('POST', '/api/connect/manual', { country: c }); toast('Done — you can sell now ✓', 'ok'); await refreshConnect(false); }
+  try { await api('POST', '/api/connect/manual', { country: c, note: g('cn-manual-note')?.value.trim() || '' }); toast('Request sent — we’ll email you ✓', 'ok'); await refreshConnect(false); }
   catch (e) { toast(e.message, 'er'); if (b) b.disabled = false; }
 }
 function cnCountry() {
@@ -3565,7 +3579,8 @@ async function renderAdminDash() {
     <button class="sbb admin-item" onclick="spA('a-users',this)"><span class="si">👥</span>Users</button>
     <button class="sbb admin-item" onclick="spA('a-txns',this)"><span class="si">💰</span>Transactions</button>
     <button class="sbb admin-item" onclick="spA('a-stats',this)"><span class="si">📊</span>Stats</button>
-    <button class="sbb admin-item" onclick="spA('a-reports',this)"><span class="si">⚑</span>Reports<span class="sb-badge" id="rep-badge" hidden></span></button>`;
+    <button class="sbb admin-item" onclick="spA('a-reports',this)"><span class="si">⚑</span>Reports<span class="sb-badge" id="rep-badge" hidden></span></button>
+    <button class="sbb admin-item" onclick="spA('a-sellers',this)"><span class="si">🏦</span>Sellers<span class="sb-badge" id="sel-badge" hidden></span></button>`;
 
   g('dash-dm').innerHTML = `
     <div class="panel active" id="a-wd">
@@ -3590,6 +3605,16 @@ async function renderAdminDash() {
       <div class="ps">Platform-wide payment history</div>
       <div class="tw"><table><thead><tr><th>Date</th><th>User</th><th>Description</th><th>Gross</th><th>Fee</th><th>Net</th><th>Method</th></tr></thead><tbody id="adm-txn-tbl"></tbody></table></div>
     </div>
+    <div class="panel" id="a-sellers">
+      <div class="pt">Seller requests <span class="admin-badge">Admin</span></div>
+      <div class="ps">Creators in countries Stripe can’t pay out to. Approve them to let them sell; their sales collect in your Stripe account and you pay them from Withdrawals.</div>
+      <div style="margin-bottom:.85rem">
+        <button class="atab active" onclick="filterSellers('pending',this)">⏳ Waiting</button>
+        <button class="atab" onclick="filterSellers('approved',this)">✅ Approved</button>
+        <button class="atab" onclick="filterSellers('rejected',this)">❌ Rejected</button>
+      </div>
+      <div id="sel-list"><div class="empty"><div class="empty-ic">🏦</div><p>Loading…</p></div></div>
+    </div>
     <div class="panel" id="a-reports">
       <div class="pt">Reports <span class="admin-badge">Admin</span></div>
       <div class="ps">Posts and profiles people reported. "Involves a minor" reports come first — handle them right away.</div>
@@ -3611,7 +3636,8 @@ async function renderAdminDash() {
     <button class="mnb" id="mn-ausers" onclick="spAdminM('a-users','mn-ausers')"><span class="mnic">👥</span>Users</button>
     <button class="mnb" id="mn-atxns" onclick="spAdminM('a-txns','mn-atxns')"><span class="mnic">💰</span>Txns</button>
     <button class="mnb" id="mn-astats" onclick="spAdminM('a-stats','mn-astats')"><span class="mnic">📊</span>Stats</button>
-    <button class="mnb" id="mn-arep" onclick="spAdminM('a-reports','mn-arep')"><span class="mnic">⚑</span>Reports</button>`;
+    <button class="mnb" id="mn-arep" onclick="spAdminM('a-reports','mn-arep')"><span class="mnic">⚑</span>Reports</button>
+    <button class="mnb" id="mn-asel" onclick="spAdminM('a-sellers','mn-asel')"><span class="mnic">🏦</span>Sellers</button>`;
 
   await loadAdminData();
 }
@@ -3663,9 +3689,48 @@ async function resolveReport(type, id, action, btn) {
   toast({ removed: 'Post removed ✓', suspended: 'Account suspended ✓', dismissed: 'Dismissed ✓' }[d.status] || 'Done ✓', 'ok');
   loadReports();
 }
+// ── Admin: bank-transfer seller requests
+let _selFilter = 'pending';
+function filterSellers(f, btn) {
+  _selFilter = f;
+  btn.parentElement.querySelectorAll('.atab').forEach(b => b.classList.remove('active')); btn.classList.add('active');
+  loadSellers();
+}
+async function loadSellers() {
+  const el = g('sel-list'); if (!el) return;
+  let d; try { d = await api('GET', '/api/admin/sellers?status=' + _selFilter); } catch (e) { el.innerHTML = empt('🏦', e.message); return; }
+  const badge = g('sel-badge'); if (badge) { badge.hidden = !d.pending_count; badge.textContent = d.pending_count; }
+  if (!d.sellers.length) { el.innerHTML = empt('✅', _selFilter === 'pending' ? 'No requests waiting.' : 'Nothing here yet.'); return; }
+  const cname = c => (g('wd-cnt')?.querySelector('option[value="' + c + '"]')?.textContent) || c;
+  const kyc = { verified: '✅ ID verified', processing: '⏳ ID check in progress', requires_input: '⚠️ ID check needs retry', none: '— ID not checked yet' };
+  el.innerHTML = d.sellers.map(x => {
+    const days = Math.max(0, Math.floor((Date.now() - new Date(x.created_at)) / 864e5));
+    const acts = _selFilter === 'pending'
+      ? `<button class="btn-approve" onclick="decideSeller('${esc(x.id)}','approve',this)">✓ Approve</button><button class="btn-reject" onclick="decideSeller('${esc(x.id)}','reject',this)">✕ Reject</button>`
+      : _selFilter === 'approved' ? `<button class="btn-reject" onclick="decideSeller('${esc(x.id)}','reject',this)">Revoke</button>`
+      : `<button class="btn-approve" onclick="decideSeller('${esc(x.id)}','approve',this)">Approve after all</button>`;
+    return `<div class="rep-card"><div class="rep-body">
+      <div style="font-weight:800">${esc(x.business_name || x.full_name)} · ${esc(cname(x.payout_country))}</div>
+      <div class="txn-sub"><a href="${profPath(x)}" target="_blank" rel="noopener">View profile</a> · ${esc(x.email)} · joined ${days} day${days === 1 ? '' : 's'} ago${x.suspended ? ' · <strong style="color:var(--red)">suspended</strong>' : ''}</div>
+      <div class="txn-sub">${kyc[x.kyc_status || 'none'] || esc(x.kyc_status)} · ${x.items} link${x.items === 1 ? '' : 's'}/post${x.items === 1 ? '' : 's'} · ${x.followers} follower${x.followers === 1 ? '' : 's'}${x.reports ? ' · <strong style="color:var(--red)">' + x.reports + ' report' + (x.reports === 1 ? '' : 's') + '</strong>' : ''}</div>
+      ${x.payout_note ? `<div style="font-size:.8rem;margin-top:.35rem">“${esc(x.payout_note)}”</div>` : ''}
+      <div class="txn-sub">Requested ${fd(x.payout_requested_at)}</div>
+      <div class="rep-acts">${acts}</div></div></div>`;
+  }).join('');
+}
+async function decideSeller(id, action, btn) {
+  let reason = '';
+  if (action === 'reject') { reason = prompt('Reason (sent to the creator, optional):', ''); if (reason === null) return; }
+  else if (!confirm('Approve this creator? Their links can take payments right away, and their sales collect in your Stripe account for you to pay out by bank transfer.')) return;
+  btn.disabled = true;
+  const d = await apiToast('POST', '/api/admin/sellers/' + encodeURIComponent(id), { action, reason });
+  if (!d) { btn.disabled = false; return; }
+  toast(d.status === 'approved' ? 'Approved — they’ve been emailed ✓' : 'Rejected — they’ve been emailed', 'ok');
+  loadSellers();
+}
 let adminWdFilter = 'pending';
 async function loadAdminData() {
-  await Promise.all([loadAdminWds(), loadAdminUsers(), loadAdminTxns(), loadAdminStats(), loadReports()]);
+  await Promise.all([loadAdminWds(), loadAdminUsers(), loadAdminTxns(), loadAdminStats(), loadReports(), loadSellers()]);
 }
 
 async function filterWdAdmin(status, btn) {
@@ -3938,6 +4003,7 @@ function spA(id, btn) {
   else if (id === 'a-txns') loadAdminTxns();
   else if (id === 'a-stats') loadAdminStats();
   else if (id === 'a-reports') loadReports();
+  else if (id === 'a-sellers') loadSellers();
 }
 function spAdminM(pid, bid) {
   document.querySelectorAll('#dash-dm .panel').forEach(p => p.classList.remove('active'));
@@ -3949,6 +4015,7 @@ function spAdminM(pid, bid) {
   else if (pid === 'a-txns') loadAdminTxns();
   else if (pid === 'a-stats') loadAdminStats();
   else if (pid === 'a-reports') loadReports();
+  else if (pid === 'a-sellers') loadSellers();
 }
 
 // ═══════════════════════════════════════════════

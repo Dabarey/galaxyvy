@@ -1796,7 +1796,7 @@ async function sellerDest(env, ownerId) {
 }
 var canSell = (env, u) => !connectOn(env) || !!(u && ((u.stripe_account_id && u.stripe_payouts_ready) || (u.payout_mode === "manual" && !u.stripe_account_id)));
 // "My country isn't listed": sell anyway, get paid by bank transfer from the Withdraw page
-async function connectManual(env, request) {
+async function connectManual(env, request, ctx) {
   const u = await requireUser(env, request);
   if (!connectOn(env)) throw bad("Not needed right now");
   if (!u.email_verified) throw forbidden("Confirm your email address first. Check your inbox for the link.");
@@ -1805,16 +1805,62 @@ async function connectManual(env, request) {
   const country = String(b.country || "").toUpperCase();
   if (!/^[A-Z]{2}$/.test(country)) throw bad("Choose your country");
   if (CONNECT_COUNTRIES[country]) throw bad("Stripe supports your country, so please set up payouts with Stripe.", "use_stripe");
-  await env.DB.prepare("UPDATE users SET payout_mode = 'manual', payout_country = ? WHERE id = ?").bind(country, u.id).run();
-  await audit(env, u.id, "payout_manual", u.id, { country });
-  return json({ ok: true });
+  if (u.payout_mode === "manual") throw bad("You're already approved for bank transfer payouts.");
+  if (u.payout_mode === "manual_pending") throw bad("Your request is already waiting for review.");
+  await rateLimit(env, `payout-req:${u.id}`, 3, 864e5);
+  const note = str(b.note, { max: 500, field: "Message" }) || null;
+  await env.DB.prepare("UPDATE users SET payout_mode = 'manual_pending', payout_country = ?, payout_note = ?, payout_requested_at = ? WHERE id = ?").bind(country, note, nowIso(), u.id).run();
+  await audit(env, u.id, "payout_manual_request", u.id, { country });
+  ctx.waitUntil(notifyAdmin(env, "New seller request (bank transfer payouts)", [
+    `${u.business_name || u.full_name} <${u.email}> wants to sell from ${country}.`,
+    note ? `Their message: ${note}` : "",
+    `Review it in Admin \u2192 Sellers: ${(env.APP_URL || "").replace(/\/$/, "")}/`
+  ].filter(Boolean)));
+  return json({ ok: true, status: "pending" });
+}
+// Admin: approve or reject a bank-transfer seller request
+async function listSellerRequests(env, request) {
+  await requireAdmin(env, request);
+  const st = new URL(request.url).searchParams.get("status") || "pending";
+  const mode = { pending: "manual_pending", approved: "manual", rejected: "manual_rejected" }[st] || "manual_pending";
+  const { results } = await env.DB.prepare(
+    `SELECT u.id, u.full_name, u.business_name, u.email, u.username, u.ref_code, u.created_at, u.payout_country, u.payout_note,
+            u.payout_requested_at, u.kyc_status, u.suspended,
+            (SELECT COUNT(*) FROM items WHERE user_id = u.id AND deleted_at IS NULL) AS items,
+            (SELECT COUNT(*) FROM follows WHERE following_id = u.id) AS followers,
+            (SELECT COUNT(*) FROM reports WHERE owner_id = u.id) AS reports
+       FROM users u WHERE u.payout_mode = ? AND u.deleted_at IS NULL ORDER BY u.payout_requested_at ${st === "pending" ? "ASC" : "DESC"} LIMIT 200`
+  ).bind(mode).all();
+  const pending = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE payout_mode = 'manual_pending' AND deleted_at IS NULL").first();
+  return json({ pending_count: pending.n, sellers: results });
+}
+async function decideSellerRequest(env, request, id, ctx) {
+  const admin = await requireAdmin(env, request);
+  const b = await readJson(request);
+  const approve = b.action === "approve";
+  if (!approve && b.action !== "reject") throw bad("Unknown action");
+  const reason = str(b.reason, { max: 300, field: "Reason" }) || null;
+  const r = await env.DB.prepare(`UPDATE users SET payout_mode = ? WHERE id = ? AND payout_mode IN ('manual_pending', ${approve ? "'manual_rejected'" : "'manual'"})`)
+    .bind(approve ? "manual" : "manual_rejected", id).run();
+  if (!r.meta.changes) throw bad("This request was already handled. Refresh the list.");
+  await audit(env, admin.id, approve ? "payout_manual_approve" : "payout_manual_reject", id, { reason });
+  const u = await env.DB.prepare("SELECT email, full_name FROM users WHERE id = ?").bind(id).first();
+  if (u?.email) ctx.waitUntil(sendEmail(env, {
+    to: u.email,
+    subject: approve ? "You can start selling on GalaxyVy" : "Your GalaxyVy seller request",
+    text: approve
+      ? `Good news — your request was approved. Your payment links can take payments now. Your sales collect on GalaxyVy; after the payment hold, withdraw them by bank transfer from the Withdraw page.\n\n${(env.APP_URL || "").replace(/\/$/, "")}/`
+      : `Sorry, we couldn't approve your request to sell right now.${reason ? `\n\nReason: ${reason}` : ""}\n\nYou can still post, follow creators and buy. Reply to this email if you have questions.`
+  }));
+  return json({ ok: true, status: approve ? "approved" : "rejected" });
 }
 var minAutoPayout = (env, currency) => toMinor(parseFloat(env.MIN_AUTO_PAYOUT || "10") * (isZeroDecimal(currency) ? 100 : 1), currency);
 var connectView = (env, u) => ({
   enabled: connectOn(env),
   required: connectOn(env),
   can_sell: canSell(env, u),
-  manual: u.payout_mode === "manual" && !u.stripe_account_id ? { country: u.payout_country } : null,
+  manual: ["manual", "manual_pending", "manual_rejected"].includes(u.payout_mode) && !u.stripe_account_id
+    ? { country: u.payout_country, status: { manual: "approved", manual_pending: "pending", manual_rejected: "rejected" }[u.payout_mode] } : null,
   countries: CONNECT_COUNTRIES,
   account: u.stripe_account_id ? {
     country: u.stripe_account_country,
@@ -3201,7 +3247,9 @@ async function route(request, env, ctx) {
     case "GET /api/connect":
       return connectStatus(env, request);
     case "POST /api/connect/manual":
-      return connectManual(env, request);
+      return connectManual(env, request, ctx);
+    case "GET /api/admin/sellers":
+      return listSellerRequests(env, request);
     case "POST /api/connect/start":
       return connectStart(env, request);
     case "POST /api/connect/dashboard":
@@ -3293,6 +3341,7 @@ async function route(request, env, ctx) {
     if (res === "admin" && rid === "withdrawals" && seg[3] && m === "POST") {
       if (!seg[4]) return updateWithdrawal(env, request, seg[3], ctx);
     }
+    if (res === "admin" && rid === "sellers" && seg[3] && m === "POST") return decideSellerRequest(env, request, seg[3], ctx);
     if (res === "admin" && rid === "reports" && seg[3] && seg[4] && m === "POST") return resolveReport(env, request, seg[3], seg[4]);
     if (res === "admin" && rid === "users" && seg[3]) {
       if (m === "POST" && seg[4] === "suspend") return setSuspended(env, request, seg[3]);
