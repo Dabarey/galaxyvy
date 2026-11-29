@@ -1791,10 +1791,13 @@ async function sellerDest(env, ownerId) {
   // Countries Stripe can't pay out to: the sale is collected by GalaxyVy and paid out by bank transfer
   if (u && u.payout_mode === "manual" && !u.stripe_account_id) return null;
   if (u && u.stripe_account_id && !u.stripe_payouts_ready) u = await syncConnect(env, u);
-  if (!u || !u.stripe_account_id || !u.stripe_payouts_ready) throw bad("This seller can't take card payments yet. They need to finish setting up payouts.", "seller_not_ready");
-  return u.stripe_account_id;
+  // Not on Stripe yet: GalaxyVy collects the sale into the seller's balance, paid out by bank withdrawal
+  if (u && u.stripe_account_id && u.stripe_payouts_ready) return u.stripe_account_id;
+  if (u && u.payout_mode === "manual_rejected") throw bad("This seller can't take payments right now.", "seller_not_ready");
+  return null;
 }
-var canSell = (env, u) => !connectOn(env) || !!(u && ((u.stripe_account_id && u.stripe_payouts_ready) || (u.payout_mode === "manual" && !u.stripe_account_id)));
+// Every seller can take payments: Stripe-ready sellers are paid by Stripe, everyone else through their GalaxyVy balance
+var canSell = (env, u) => !(u && u.payout_mode === "manual_rejected" && !(u.stripe_account_id && u.stripe_payouts_ready));
 // "My country isn't listed": sell anyway, get paid by bank transfer from the Withdraw page
 async function connectManual(env, request, ctx) {
   const u = await requireUser(env, request);

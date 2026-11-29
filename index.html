@@ -3002,8 +3002,8 @@ function renderConnect(u) {
 function renderSellBanner(u) {
   const el = g('sell-banner'); if (!el) return;
   const c = u && u.connect;
-  const pending = c && c.manual && c.manual.status === 'pending';
-  el.innerHTML = c && c.required && !c.can_sell
+  const pending = false;
+  el.innerHTML = false
     ? (pending
       ? `<div class="ibox ship-banner" style="margin-bottom:1rem"><span>⏳ <strong>Seller request under review.</strong> We’ll email you when you can take payments.</span></div>`
       : `<div class="wbox ship-banner" style="margin-bottom:1rem"><span>💳 <strong>Set up payouts to start selling.</strong> Buyers can’t pay your links until then.</span><button class="bxs" onclick="quickNav('p-wd')">Set up</button></div>`)
@@ -3034,20 +3034,16 @@ function renderConnectRequired(u, c, box) {
     return;
   }
   if (a && !a.ready) {
-    box.innerHTML = '<div class="wbox" style="margin-bottom:.8rem;display:block"><b>💳 Finish setting up payouts to start selling</b>' +
-      '<div style="font-size:.78rem;margin-top:.3rem;line-height:1.5">Stripe still needs a few details (your ID and bank account). Until then, buyers can’t pay your links. If you just finished, Stripe may still be checking — refresh in a minute.</div>' +
+    box.innerHTML = '<div class="ibox" style="margin-bottom:.8rem;display:block"><b>⚡ Finish setting up automatic payouts</b>' +
+      '<div style="font-size:.78rem;margin-top:.3rem;line-height:1.5">Stripe still needs a few details (your ID and bank account). Until then your sales collect here and you can withdraw them by bank transfer below. If you just finished, Stripe may still be checking — refresh in a minute.</div>' +
       '<div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem"><button class="ba" id="cn-btn" onclick="startConnect()">Continue setup</button><button class="bxs" onclick="refreshConnect(true)">Refresh</button></div></div>';
     return;
   }
   const opts = Object.entries(c.countries).sort((x, y) => x[1].localeCompare(y[1])).map(([k, v]) => '<option value="' + k + '">' + esc(v) + '</option>').join('');
-  box.innerHTML = '<div class="fs" style="margin-bottom:.8rem"><h3 style="margin-bottom:.35rem">💳 Set up payouts to start selling</h3>' +
-    '<div style="font-size:.78rem;color:var(--ink2);line-height:1.5;margin-bottom:.7rem">To take payments, connect a free Stripe account (about 5 minutes: your ID and bank details). Buyers’ payments then go straight to you, minus the platform fee, and Stripe pays your bank automatically.</div>' +
-    '<div class="fg" style="max-width:280px"><label>Where do you live?</label><select id="cn-country" onchange="cnCountry()"><option value="">Choose your country…</option>' + opts + '<option value="OTHER">My country isn’t listed</option></select></div>' +
-    '<div class="ibox" id="cn-other" style="display:none;margin-bottom:.6rem;flex-direction:column;align-items:stretch">🌍 <span>Sell with bank transfer payouts: your sales collect on GalaxyVy and you withdraw them by bank transfer from this page (after the payment hold, minimum ' + fmtAmt(minWd('bank', 'USD'), 'USD') + ').</span>' +
-      '<div class="fg" style="max-width:280px;margin-top:.6rem"><label>Your country</label><select id="cn-manual-c"><option value="">Choose…</option>' + manualCountryOpts(c.countries) + '</select></div>' +
-      '<div class="fg"><label>What will you sell? (optional)</label><textarea id="cn-manual-note" maxlength="500" rows="2" placeholder="e.g. handmade jewellery, digital art, fan subscription"></textarea></div>' +
-      '<button class="ba" id="cn-manual-btn" onclick="useManualPayouts()">Start selling</button></div>' +
-    '<button class="ba" id="cn-btn" onclick="startConnect()"' + (u.email_verified ? '' : ' disabled') + '>Set up payouts</button>' +
+  box.innerHTML = '<div class="fs" style="margin-bottom:.8rem"><h3 style="margin-bottom:.35rem">⚡ Get paid automatically (optional)</h3>' +
+    '<div style="font-size:.78rem;color:var(--ink2);line-height:1.5;margin-bottom:.7rem">Your links already take payments, and your sales collect here for you to withdraw by bank transfer below. If you live in one of these countries, connect a free Stripe account and new sales go straight to your bank instead — no withdrawal requests.</div>' +
+    '<div class="fg" style="max-width:280px"><label>Where do you live?</label><select id="cn-country"><option value="">Choose your country…</option>' + opts + '</select></div>' +
+    '<button class="ba" id="cn-btn" onclick="startConnect()"' + (u.email_verified ? '' : ' disabled') + '>Set up automatic payouts</button>' +
     (u.email_verified ? '' : '<div style="font-size:.75rem;color:var(--ink3);margin-top:.4rem">Confirm your email address first.</div>') + '</div>';
 }
 function manualCountryOpts(connectCountries) {
