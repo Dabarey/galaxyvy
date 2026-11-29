@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<title>VyCheckout — Payment Links for Creators</title>
+<title>GalaxyVy — Payment Links for Creators</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="VyCheckout">
+<meta name="apple-mobile-web-app-title" content="GalaxyVy">
 <!-- PayPal: loaded dynamically so currency can be set per-payment -->
 <script src="https://js.stripe.com/v3/"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -802,14 +802,14 @@ tbody tr:hover td{background:var(--bg);}
 
 <!-- LOADING SCREEN -->
 <div id="loading-screen" class="loading-screen">
-  <div class="logo-big"><span class="dot"></span>VyCheckout</div>
+  <div class="logo-big"><span class="dot"></span>GalaxyVy</div>
   <div class="spin-lg"></div>
   <p>Loading your account...</p>
 </div>
 
 <!-- NAV -->
 <nav class="nav">
-  <div class="logo" onclick="goHome()"><span class="logo-dot"></span>VyCheckout</div>
+  <div class="logo" onclick="goHome()"><span class="logo-dot"></span>GalaxyVy</div>
   <div class="nav-r">
     <button type="button" class="nav-nm hidden" id="nav-nm" onclick="openMyProfile()" title="View my profile"></button>
     <button class="nb hidden" id="n-dash" onclick="showView('dash')">Dashboard</button>
@@ -917,7 +917,7 @@ tbody tr:hover td{background:var(--bg);}
   </div>
 
   <footer class="site-footer">
-    <div class="ft-logo">VyCheckout</div>
+    <div class="ft-logo">GalaxyVy</div>
     <div class="ft-links">
       <a onclick="showPolicy('help')">Help &amp; FAQ</a>
       <a onclick="showPolicy('privacy')">Privacy Policy</a>
@@ -925,7 +925,7 @@ tbody tr:hover td{background:var(--bg);}
       <a onclick="showView('signup')" style="color:var(--gld)">API for developers</a>
       <a href="mailto:support@vycheckout.com">Contact</a>
     </div>
-    <div class="ft-copy">© 2026 VyCheckout. All rights reserved.</div>
+    <div class="ft-copy">© 2026 GalaxyVy. All rights reserved.</div>
   </footer>
 </div>
 
@@ -933,7 +933,7 @@ tbody tr:hover td{background:var(--bg);}
 <div class="view" id="view-signup">
   <div class="auth-pg">
     <div class="ab">
-      <div class="ab-logo">VyCheckout</div>
+      <div class="ab-logo">GalaxyVy</div>
       <div class="ab-tag">Create your free account</div>
       <div class="ref-note hidden" id="ref-note">🎁 Referred — you both benefit!</div>
       <div class="err-box hidden" id="su-err"></div>
@@ -947,7 +947,7 @@ tbody tr:hover td{background:var(--bg);}
       <div class="fg"><label>Password</label><input type="password" id="su-p" placeholder="8+ characters" autocomplete="new-password"></div>
       <div class="fg"><label>Business / Brand</label><input type="text" id="su-b" placeholder="Your store name"></div>
       <div class="fg"><label>Referral Code (optional)</label><input type="text" id="su-r" placeholder="e.g. JANE3K2" style="text-transform:uppercase"></div>
-      <div class="fee-note" style="margin:0 0 .7rem">Free to join. When you get paid, VyCheckout keeps <strong class="fee-pct">19%</strong> and you keep the rest. New payments can be withdrawn after a short safety hold.</div>
+      <div class="fee-note" style="margin:0 0 .7rem">Free to join. When you get paid, GalaxyVy keeps <strong class="fee-pct">19%</strong> and you keep the rest. New payments can be withdrawn after a short safety hold.</div>
       <button class="bfull" id="su-btn" onclick="doSignup()">Create Account</button>
       <div class="asw">Have an account? <a onclick="showView('login')">Sign in</a></div>
       <div class="auth-footer"><a onclick="showPolicy('privacy')">Privacy Policy</a>·<a onclick="showPolicy('terms')">Terms of Service</a></div>
@@ -959,7 +959,7 @@ tbody tr:hover td{background:var(--bg);}
 <div class="view" id="view-new-password">
   <div class="auth-pg">
     <div class="ab">
-      <div class="ab-logo">VyCheckout</div>
+      <div class="ab-logo">GalaxyVy</div>
       <div class="ab-tag">Set new password</div>
       <div class="err-box hidden" id="np-err"></div>
       <div id="np-form">
@@ -982,7 +982,7 @@ tbody tr:hover td{background:var(--bg);}
 <div class="view" id="view-login">
   <div class="auth-pg">
     <div class="ab">
-      <div class="ab-logo">VyCheckout</div>
+      <div class="ab-logo">GalaxyVy</div>
       <div class="ab-tag">Welcome back</div>
       <div class="err-box hidden" id="li-err"></div>
       <button class="google-btn" onclick="doGoogleLogin()">
@@ -1007,7 +1007,7 @@ tbody tr:hover td{background:var(--bg);}
 <div class="view" id="view-forgot">
   <div class="auth-pg">
     <div class="ab">
-      <div class="ab-logo">VyCheckout</div>
+      <div class="ab-logo">GalaxyVy</div>
       <div class="ab-tag">Reset your password</div>
       <div class="err-box hidden" id="fp-err"></div>
       <div id="fp-form">
@@ -1102,7 +1102,7 @@ tbody tr:hover td{background:var(--bg);}
 
 <script>
 // ═══════════════════════════════════════════════
-// API — every read and write goes through the VyCheckout Worker (/api).
+// API — every read and write goes through the GalaxyVy Worker (/api).
 // The browser never records payments, sets balances or decides prices; the Worker does.
 // ═══════════════════════════════════════════════
 let CFG = {
@@ -1209,7 +1209,7 @@ function feeNote(prefix) {
   const amt = parseFloat(gi(prefix + '-a')), cur = gi(prefix + '-c') || 'USD';
   el.textContent = amt > 0
     ? 'You receive ' + fmtAmt(amt * (100 - CFG.fee_pct) / 100, cur) + ' per payment after the ' + CFG.fee_pct + '% platform fee.'
-    : 'VyCheckout keeps ' + CFG.fee_pct + '% of each payment.';
+    : 'GalaxyVy keeps ' + CFG.fee_pct + '% of each payment.';
 }
 
 const CURS = {
@@ -1296,7 +1296,7 @@ async function doSignup() {
     const d = await api('POST', '/api/auth/signup', { full_name: name, business_name: biz, email, password: pass, ref });
     localStorage.removeItem('vy_pending_ref');
     setBL('su-btn', false, 'Create Account');
-    await afterLogin(d.user, { welcome: 'Welcome to VyCheckout! 🎉 Check your email to confirm your address.' });
+    await afterLogin(d.user, { welcome: 'Welcome to GalaxyVy! 🎉 Check your email to confirm your address.' });
   } catch (e) {
     showErr('su-err', e.message);
     setBL('su-btn', false, 'Create Account');
@@ -1744,7 +1744,7 @@ async function renderUserDash() {
     <!-- API KEYS -->
     <div class="panel" id="p-api">
       <div class="pt">API Keys</div>
-      <div class="ps">Integrate VyCheckout into your website or app</div>
+      <div class="ps">Integrate GalaxyVy into your website or app</div>
       <div class="api-key-box">
         <div class="api-key-header">
           <div>
@@ -2072,7 +2072,7 @@ function postActions(item, payUrl) {
   cmB.setAttribute('aria-label', 'Comments');
   const shB = document.createElement('button'); shB.className = 'pa'; shB.innerHTML = '<span class="ic">↗</span>';
   shB.setAttribute('aria-label', 'Share');
-  shB.onclick = function() { openShare(payUrl, item.is_post ? ((item.owner && item.owner.business_name) || 'A post') + ' on VyCheckout' : item.name + ' — ' + priceLabel(item), 'Share this post'); };
+  shB.onclick = function() { openShare(payUrl, item.is_post ? ((item.owner && item.owner.business_name) || 'A post') + ' on GalaxyVy' : item.name + ' — ' + priceLabel(item), 'Share this post'); };
   const sp = document.createElement('div'); sp.className = 'pa-sp';
   bar.appendChild(likeB); bar.appendChild(cmB); bar.appendChild(sp); bar.appendChild(shB);
   const box = document.createElement('div'); box.className = 'post-cmts'; box.hidden = true;
@@ -2294,7 +2294,7 @@ async function uploadPhoto(prefix, file) {
     toast(e.message, 'er');
   }
 }
-// ── Profile links: vycheckout.com/<username>, or ?u=<code> until a username is chosen
+// ── Profile links: galaxyvy.com/<username>, or ?u=<code> until a username is chosen
 function profPath(o) { return o && o.username ? '/' + o.username : '/?u=' + encodeURIComponent((o && o.ref_code) || ''); }
 function profileLink(o) { return location.origin + profPath(o); }
 
@@ -2310,7 +2310,7 @@ function openShare(url, text, title) {
   g('sh-fb').href = 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(url);
   g('sh-x').href = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(text || '') + '&url=' + encodeURIComponent(url);
   g('sh-tg').href = 'https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(text || '');
-  g('sh-em').href = 'mailto:?subject=' + encodeURIComponent(text || 'VyCheckout') + '&body=' + msg;
+  g('sh-em').href = 'mailto:?subject=' + encodeURIComponent(text || 'GalaxyVy') + '&body=' + msg;
   g('sh-ovl').classList.add('open');
   document.body.style.overflow = 'hidden';
 }
@@ -2322,7 +2322,7 @@ async function shareCopy() {
   toast('Link copied ✓', 'ok');
 }
 async function shareNative() {
-  if (navigator.share) { try { await navigator.share({ title: _share.text || 'VyCheckout', text: _share.text, url: _share.url }); } catch (e) {} }
+  if (navigator.share) { try { await navigator.share({ title: _share.text || 'GalaxyVy', text: _share.text, url: _share.url }); } catch (e) {} }
   else shareCopy();
 }
 
@@ -2412,14 +2412,14 @@ async function applyDiscount() {
 // ── Install as an app
 let _installEvt = null;
 window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault(); _installEvt = e; renderInstallBanner(); });
-window.addEventListener('appinstalled', function() { _installEvt = null; renderInstallBanner(); toast('VyCheckout installed ✓', 'ok'); });
+window.addEventListener('appinstalled', function() { _installEvt = null; renderInstallBanner(); toast('GalaxyVy installed ✓', 'ok'); });
 function isStandalone() { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }
 function renderInstallBanner() {
   const el = g('install-banner'); if (!el) return;
   let dismissed = false; try { dismissed = localStorage.getItem('vy_install_dismissed') === '1'; } catch (e) {}
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !/crios|fxios/i.test(navigator.userAgent);
   if (isStandalone() || dismissed || (!_installEvt && !ios)) { el.innerHTML = ''; return; }
-  el.innerHTML = '<div class="ibox inst-banner" style="margin-bottom:1rem"><img src="/icon-192.png" alt=""><div class="t"><b>Get the VyCheckout app</b><br>' +
+  el.innerHTML = '<div class="ibox inst-banner" style="margin-bottom:1rem"><img src="/icon-192.png" alt=""><div class="t"><b>Get the GalaxyVy app</b><br>' +
     (_installEvt ? 'Install it on your home screen for one-tap access.' : 'In Safari tap <b>Share</b> → <b>Add to Home Screen</b>.') + '</div>' +
     (_installEvt ? '<button class="bxs" onclick="installApp()">Install</button>' : '') + '<button class="bxs" onclick="dismissInstall()" aria-label="Dismiss">✕</button></div>';
 }
@@ -2677,7 +2677,7 @@ async function logoutAll() {
 }
 
 async function deleteAccount() {
-  if (!confirm('Delete your VyCheckout account permanently?')) return;
+  if (!confirm('Delete your GalaxyVy account permanently?')) return;
   setBL('ac-del-btn', true, 'Deleting…');
   const d = await apiToast('DELETE', '/api/account', { password: g('ac-del-pw')?.value || '', confirm: gi('ac-del-confirm') });
   setBL('ac-del-btn', false, 'Delete my account');
@@ -3286,7 +3286,7 @@ function renderPostPage(d) {
     <div class="co-bd">
       ${item.locked ? (plans.length ? '<div style="font-weight:800">Subscribe to see this post and all of ' + esc(d.business) + '’s subscriber posts</div>' + fanPlansHtml(plans) + fanLoginHint(d.viewer_email_verified)
         : '<div class="fan-hint">This seller has no subscription plans right now.</div>') : ''}
-      <button class="co-share" onclick="openShare(location.href, (coCtx.item.business || 'A post') + ' on VyCheckout', 'Share this post')">↗ Share this post</button>
+      <button class="co-share" onclick="openShare(location.href, (coCtx.item.business || 'A post') + ' on GalaxyVy', 'Share this post')">↗ Share this post</button>
     </div>`;
 }
 
@@ -4188,7 +4188,7 @@ async function boot() {
     hideLoader(); await initProfile(uCode); return;
   }
 
-  // vycheckout.com/help and vycheckout.com/<username>
+  // galaxyvy.com/help and galaxyvy.com/<username>
   const path = location.pathname.replace(/^\/|\/$/g, '');
   if (path.toLowerCase() === 'help') {
     if (me) await afterLogin(me, { quiet: true }); else { updateNav(); showView('landing'); }
@@ -4232,17 +4232,17 @@ else boot();
 <div class="pol-page" id="pol-help">
   <nav class="pol-nav">
     <button class="pol-back" onclick="closePolicy()">← Back</button>
-    <span class="pol-nav-logo">VyCheckout</span>
+    <span class="pol-nav-logo">GalaxyVy</span>
   </nav>
   <div class="pol-content faq">
     <h1>Help &amp; FAQ</h1>
     <p class="pol-date">Can't find an answer? Email <a href="mailto:support@vycheckout.com">support@vycheckout.com</a> — we reply within 1–2 business days.</p>
 
     <h2>Getting paid</h2>
-    <details><summary>How much does VyCheckout cost?</summary><p>Joining is free and there are no monthly fees. When you get paid, VyCheckout keeps <span class="fee-pct">19%</span> of each payment (including any shipping) and you keep the rest. Card and PayPal processing are included.</p></details>
+    <details><summary>How much does GalaxyVy cost?</summary><p>Joining is free and there are no monthly fees. When you get paid, GalaxyVy keeps <span class="fee-pct">19%</span> of each payment (including any shipping) and you keep the rest. Card and PayPal processing are included.</p></details>
     <details><summary>Why can't I withdraw a payment straight away?</summary><p>New payments are held for 7 days (14 days for accounts younger than 30 days) before you can withdraw them. Buyers can dispute card payments, so the hold makes sure refunds and chargebacks can be covered. Your dashboard shows how much is on hold and when it becomes available.</p></details>
     <details><summary>Can I get paid automatically?</summary><p>Yes, if you live in the US, UK, Canada, the EU/EEA or Switzerland. On the Withdraw page tap <b>Set up automatic payouts</b> and connect a free Stripe account (your ID and bank details). After that, money that has passed the payment hold is sent to your Stripe account automatically, and Stripe pays it into your bank. Sellers in other countries withdraw with PayPal or bank transfer.</p></details>
-    <details><summary>Why do I need to verify my identity?</summary><p>Before your first withdrawal we ask for a photo of your passport, national ID card or driving licence and a quick selfie. It takes about 2 minutes, you only do it once, and it protects you and your buyers from fraud. Verification is done by Stripe — VyCheckout never sees or stores your documents, only whether the check passed.</p></details>
+    <details><summary>Why do I need to verify my identity?</summary><p>Before your first withdrawal we ask for a photo of your passport, national ID card or driving licence and a quick selfie. It takes about 2 minutes, you only do it once, and it protects you and your buyers from fraud. Verification is done by Stripe — GalaxyVy never sees or stores your documents, only whether the check passed.</p></details>
     <details><summary>How do withdrawals work?</summary><p>Go to Withdraw, choose PayPal (minimum $100) or bank transfer (minimum $500), and send the request. We review it and send the money within 5–14 business days. You'll get an email when it's approved and when it's paid. Confirm your email address before your first withdrawal.</p></details>
     <details><summary>What's the smallest payment?</summary><p>$3 (or the same amount in other currencies; ¥300 for yen). The largest single payment is $10,000.</p></details>
     <details><summary>Which currencies can I charge in?</summary><p>USD, EUR, GBP, AUD, CAD, SGD, JPY, MXN and HKD. Buyers pay in the currency you choose and you're paid out in that currency.</p></details>
@@ -4253,16 +4253,16 @@ else boot();
     <details><summary>How do I sell a digital product (ebook, course, music)?</summary><p>When you create a collection or pay link, tap <b>Add file</b> and upload it (up to 25 MB). After paying, the buyer gets a download button straight away and a download link in their receipt email.</p></details>
     <details><summary>How does shipping work?</summary><p>Tick <b>Needs shipping</b> when you create an item and optionally add a shipping fee. Buyers then enter a delivery address. You'll see it in Payments → Transactions; once you've sent the order, tap <b>Mark shipped</b> and add the courier and tracking number — the buyer is emailed automatically.</p></details>
     <details><summary>How do discount codes work?</summary><p>Create codes under <b>Discount codes</b> (for example NEW10 for 10% off). They work on all your collections and pay links, but not on subscriptions or "any amount" links, and shipping isn't discounted. You can limit how many times a code can be used and when it expires.</p></details>
-    <details><summary>How do I get my own profile link?</summary><p>Tap <b>Edit Profile</b> and choose a profile link, like vycheckout.com/yourname. Share it anywhere — it shows all your collections in one place.</p></details>
+    <details><summary>How do I get my own profile link?</summary><p>Tap <b>Edit Profile</b> and choose a profile link, like galaxyvy.com/yourname. Share it anywhere — it shows all your collections in one place.</p></details>
 
     <h2>Buyers</h2>
-    <details><summary>Is it safe to pay?</summary><p>Payments are processed by Stripe and PayPal. Card details go straight to Stripe and never touch VyCheckout's servers.</p></details>
+    <details><summary>Is it safe to pay?</summary><p>Payments are processed by Stripe and PayPal. Card details go straight to Stripe and never touch GalaxyVy's servers.</p></details>
     <details><summary>I paid but need help with my order</summary><p>Contact the seller first — their name is on the payment page and your receipt. If you can't reach them, email support@vycheckout.com with your receipt reference.</p></details>
     <details><summary>How do refunds work?</summary><p>Refunds are arranged with the seller. If a payment is refunded or charged back, the money is taken back from the seller's balance (and from any referral earnings on that sale).</p></details>
 
     <h2>Referrals &amp; account</h2>
-    <details><summary>How does the 1% referral programme work?</summary><p>Share your referral link (Referrals in your dashboard). When someone signs up with it, you earn 1% of every payment they receive, for as long as they use VyCheckout. It comes out of VyCheckout's fee — your referrals keep their full share. Referral earnings follow the same hold as payments.</p></details>
-    <details><summary>Can I install VyCheckout as an app?</summary><p>Yes. On Android, tap <b>Install</b> on your dashboard (or the browser menu → Install app). On iPhone, open vycheckout.com in Safari, tap Share, then <b>Add to Home Screen</b>.</p></details>
+    <details><summary>How does the 1% referral programme work?</summary><p>Share your referral link (Referrals in your dashboard). When someone signs up with it, you earn 1% of every payment they receive, for as long as they use GalaxyVy. It comes out of GalaxyVy's fee — your referrals keep their full share. Referral earnings follow the same hold as payments.</p></details>
+    <details><summary>Can I install GalaxyVy as an app?</summary><p>Yes. On Android, tap <b>Install</b> on your dashboard (or the browser menu → Install app). On iPhone, open galaxyvy.com in Safari, tap Share, then <b>Add to Home Screen</b>.</p></details>
     <details><summary>How do I delete my account?</summary><p>Go to Account → Delete account. You'll need to withdraw or settle any balance first.</p></details>
   </div>
 </div>
@@ -4270,7 +4270,7 @@ else boot();
 <div class="pol-page" id="pol-privacy">
   <nav class="pol-nav">
     <button class="pol-back" onclick="closePolicy()">← Back</button>
-    <span class="pol-nav-logo">VyCheckout</span>
+    <span class="pol-nav-logo">GalaxyVy</span>
     <span style="font-size:.72rem;color:var(--ink3);">Privacy Policy</span>
   </nav>
   <div class="pol-content">
@@ -4278,7 +4278,7 @@ else boot();
     <p class="pol-eff">Effective: January 1, 2025 &nbsp;·&nbsp; Last updated: April 2025</p>
 
     <h2>1. Information We Collect</h2>
-    <p>We collect information you provide directly when you register or use VyCheckout — including your name, email address, business name, and payment details. We also automatically collect usage data, device information, IP addresses, and transaction records to operate and improve our service.</p>
+    <p>We collect information you provide directly when you register or use GalaxyVy — including your name, email address, business name, and payment details. We also automatically collect usage data, device information, IP addresses, and transaction records to operate and improve our service.</p>
 
     <h2>2. How We Use Your Information</h2>
     <ul>
@@ -4294,7 +4294,7 @@ else boot();
     <p>We do not sell your personal data. We share information only with trusted service providers — PayPal and Stripe for payment processing and Cloudflare for hosting and secure data storage — under strict confidentiality agreements. We may also disclose information when required by law or to protect the rights and safety of our users.</p>
 
     <h2>4. Payment Data</h2>
-    <p>All payment processing is handled by PayPal and Stripe. VyCheckout never sees or stores card numbers or full payment credentials. Their own privacy policies govern the data collected at the point of payment: <strong>paypal.com/privacy</strong> and <strong>stripe.com/privacy</strong>. We keep a record of each payment (amount, date, payer name and email) to show receipts and pay out merchants.</p>
+    <p>All payment processing is handled by PayPal and Stripe. GalaxyVy never sees or stores card numbers or full payment credentials. Their own privacy policies govern the data collected at the point of payment: <strong>paypal.com/privacy</strong> and <strong>stripe.com/privacy</strong>. We keep a record of each payment (amount, date, payer name and email) to show receipts and pay out merchants.</p>
 
     <h2>5. Cookies & Tracking</h2>
     <p>We use essential session cookies for authentication and to keep you logged in. We do not use third-party advertising cookies or tracking pixels. You may disable cookies in your browser settings, but some features may not function correctly.</p>
@@ -4309,10 +4309,10 @@ else boot();
     <p>We use industry-standard encryption (TLS/HTTPS) for all data in transit and apply strict access controls to data at rest. While we take security seriously, no system can guarantee absolute security. We encourage you to use a strong, unique password and to keep your login credentials private.</p>
 
     <h2>9. Children's Privacy</h2>
-    <p>VyCheckout is not directed at children under the age of 13. We do not knowingly collect personal data from minors. If you believe a child has provided us with personal information, please contact us and we will delete it promptly.</p>
+    <p>GalaxyVy is not directed at children under the age of 13. We do not knowingly collect personal data from minors. If you believe a child has provided us with personal information, please contact us and we will delete it promptly.</p>
 
     <h2>10. International Users</h2>
-    <p>VyCheckout operates globally. By using our platform, you consent to your information being processed and stored in servers that may be located outside your country of residence. We apply the same level of data protection regardless of where data is processed.</p>
+    <p>GalaxyVy operates globally. By using our platform, you consent to your information being processed and stored in servers that may be located outside your country of residence. We apply the same level of data protection regardless of where data is processed.</p>
 
     <h2>11. Changes to This Policy</h2>
     <p>We may update this Privacy Policy from time to time. We will notify you of significant changes via email or a prominent notice on our platform. Continued use after changes are posted constitutes your acceptance of the updated policy.</p>
@@ -4321,7 +4321,7 @@ else boot();
     <p>If you have any questions or concerns about this Privacy Policy, please contact us at <strong>privacy@vycheckout.com</strong>.</p>
   </div>
   <div class="pol-footer">
-    © 2025 VyCheckout &nbsp;·&nbsp;
+    © 2025 GalaxyVy &nbsp;·&nbsp;
     <span onclick="showPolicy('terms')">Terms of Service</span> &nbsp;·&nbsp;
     <span onclick="closePolicy()">Back to App</span>
   </div>
@@ -4331,7 +4331,7 @@ else boot();
 <div class="pol-page" id="pol-terms">
   <nav class="pol-nav">
     <button class="pol-back" onclick="closePolicy()">← Back</button>
-    <span class="pol-nav-logo">VyCheckout</span>
+    <span class="pol-nav-logo">GalaxyVy</span>
     <span style="font-size:.72rem;color:var(--ink3);">Terms of Service</span>
   </nav>
   <div class="pol-content">
@@ -4339,10 +4339,10 @@ else boot();
     <p class="pol-eff">Effective: January 1, 2025 &nbsp;·&nbsp; Last updated: April 2025</p>
 
     <h2>1. Acceptance of Terms</h2>
-    <p>By creating an account or using VyCheckout in any way, you agree to be bound by these Terms of Service and our Privacy Policy. If you do not agree to these terms, you must not use our platform. These terms constitute a legally binding agreement between you and VyCheckout.</p>
+    <p>By creating an account or using GalaxyVy in any way, you agree to be bound by these Terms of Service and our Privacy Policy. If you do not agree to these terms, you must not use our platform. These terms constitute a legally binding agreement between you and GalaxyVy.</p>
 
     <h2>2. Eligibility</h2>
-    <p>You must be at least 18 years old and have the legal capacity to enter into binding contracts in your jurisdiction. By using VyCheckout, you represent and warrant that you meet these requirements. If you are using VyCheckout on behalf of a business, you represent that you have the authority to bind that business to these terms.</p>
+    <p>You must be at least 18 years old and have the legal capacity to enter into binding contracts in your jurisdiction. By using GalaxyVy, you represent and warrant that you meet these requirements. If you are using GalaxyVy on behalf of a business, you represent that you have the authority to bind that business to these terms.</p>
 
     <h2>3. Account Responsibilities</h2>
     <ul>
@@ -4354,23 +4354,23 @@ else boot();
     </ul>
 
     <h2>4. Permitted Use</h2>
-    <p>VyCheckout may only be used for lawful purposes and in accordance with these terms. You agree not to use the platform to process payments for illegal goods or services, to commit fraud, to launder money, to send spam, or to violate any applicable local, national, or international law or regulation.</p>
+    <p>GalaxyVy may only be used for lawful purposes and in accordance with these terms. You agree not to use the platform to process payments for illegal goods or services, to commit fraud, to launder money, to send spam, or to violate any applicable local, national, or international law or regulation.</p>
 
     <h2>5. Payments & Fees</h2>
-    <p>Payment processing is provided by PayPal and Stripe and is subject to their terms, conditions, and fees. A platform fee of <span class="fee-pct">19%</span> applies to each transaction processed through VyCheckout. This fee is deducted automatically from the gross payment amount before crediting your balance. Withdrawal minimums and processing times apply as displayed in the platform.</p>
+    <p>Payment processing is provided by PayPal and Stripe and is subject to their terms, conditions, and fees. A platform fee of <span class="fee-pct">19%</span> applies to each transaction processed through GalaxyVy. This fee is deducted automatically from the gross payment amount before crediting your balance. Withdrawal minimums and processing times apply as displayed in the platform.</p>
 
     <h2>6. Referral Programme</h2>
-    <p>VyCheckout operates a referral programme that pays a 1% commission on the gross value of payments collected by users you refer. Commissions are credited to your VyCheckout balance automatically. VyCheckout reserves the right to modify, suspend, or discontinue the referral programme at any time with reasonable notice. Abuse of the referral system — including creating fake accounts or self-referrals — will result in immediate account suspension and forfeiture of all commissions.</p>
+    <p>GalaxyVy operates a referral programme that pays a 1% commission on the gross value of payments collected by users you refer. Commissions are credited to your GalaxyVy balance automatically. GalaxyVy reserves the right to modify, suspend, or discontinue the referral programme at any time with reasonable notice. Abuse of the referral system — including creating fake accounts or self-referrals — will result in immediate account suspension and forfeiture of all commissions.</p>
 
     <h2>7. Withdrawals</h2>
-    <p>New payments are held for a safety period (normally 7 days, 14 days for new accounts) before they can be withdrawn, so refunds and chargebacks can be covered. Withdrawal requests are processed within 5–14 business days. Minimum withdrawal amounts apply: $100 for PayPal and $500 for bank transfers. VyCheckout is not responsible for delays caused by third-party payment providers. Withdrawals to incorrect destinations provided by the user cannot be reversed.</p>
+    <p>New payments are held for a safety period (normally 7 days, 14 days for new accounts) before they can be withdrawn, so refunds and chargebacks can be covered. Withdrawal requests are processed within 5–14 business days. Minimum withdrawal amounts apply: $100 for PayPal and $500 for bank transfers. GalaxyVy is not responsible for delays caused by third-party payment providers. Withdrawals to incorrect destinations provided by the user cannot be reversed.</p>
 
     <h2>8. Prohibited Activities</h2>
     <ul>
       <li>Filing chargebacks or disputes in bad faith against legitimate transactions</li>
       <li>Creating multiple accounts to abuse referral bonuses or platform features</li>
       <li>Attempting to reverse-engineer, hack, scrape, or exploit any part of the platform</li>
-      <li>Impersonating another person, business, or VyCheckout itself</li>
+      <li>Impersonating another person, business, or GalaxyVy itself</li>
       <li>Using the platform to process transactions for prohibited goods or services</li>
       <li>Uploading malicious code, viruses, or any software that could harm the platform or other users</li>
     </ul>
@@ -4379,16 +4379,16 @@ else boot();
     <p>We may suspend or terminate your account at any time for violation of these terms, suspicious or fraudulent activity, or extended inactivity, with or without prior notice. You may close your account at any time by contacting us. Upon termination, any pending balance above the minimum withdrawal amount will be paid out to you within a reasonable timeframe.</p>
 
     <h2>10. Disclaimers</h2>
-    <p>VyCheckout is provided on an "as is" and "as available" basis without warranties of any kind, express or implied. We do not guarantee uninterrupted or error-free service. We are not responsible for losses resulting from payment processor downtime, force majeure events, third-party service failures, or events beyond our reasonable control.</p>
+    <p>GalaxyVy is provided on an "as is" and "as available" basis without warranties of any kind, express or implied. We do not guarantee uninterrupted or error-free service. We are not responsible for losses resulting from payment processor downtime, force majeure events, third-party service failures, or events beyond our reasonable control.</p>
 
     <h2>11. Limitation of Liability</h2>
-    <p>To the maximum extent permitted by applicable law, VyCheckout's total aggregate liability for any claim arising out of or relating to these terms or our service shall not exceed the total fees you paid to VyCheckout in the 12 months immediately preceding the claim.</p>
+    <p>To the maximum extent permitted by applicable law, GalaxyVy's total aggregate liability for any claim arising out of or relating to these terms or our service shall not exceed the total fees you paid to GalaxyVy in the 12 months immediately preceding the claim.</p>
 
     <h2>12. Indemnification</h2>
-    <p>You agree to indemnify and hold harmless VyCheckout and its officers, directors, employees, and agents from any claims, damages, losses, or expenses (including legal fees) arising from your use of the platform, your violation of these terms, or your violation of any third-party rights.</p>
+    <p>You agree to indemnify and hold harmless GalaxyVy and its officers, directors, employees, and agents from any claims, damages, losses, or expenses (including legal fees) arising from your use of the platform, your violation of these terms, or your violation of any third-party rights.</p>
 
     <h2>13. Governing Law</h2>
-    <p>These Terms of Service are governed by and construed in accordance with applicable laws. Any disputes arising under these terms shall be submitted to binding arbitration or resolved by the courts of the jurisdiction in which VyCheckout is registered, and you consent to the personal jurisdiction of such courts.</p>
+    <p>These Terms of Service are governed by and construed in accordance with applicable laws. Any disputes arising under these terms shall be submitted to binding arbitration or resolved by the courts of the jurisdiction in which GalaxyVy is registered, and you consent to the personal jurisdiction of such courts.</p>
 
     <h2>14. Changes to Terms</h2>
     <p>We reserve the right to update these Terms of Service at any time. We will provide at least 14 days' notice of material changes via email or a prominent in-app notice. Continued use of the platform after changes take effect constitutes your acceptance of the updated terms.</p>
@@ -4397,7 +4397,7 @@ else boot();
     <p>For questions, concerns, or legal notices regarding these Terms of Service, please contact us at <strong>legal@vycheckout.com</strong>.</p>
   </div>
   <div class="pol-footer">
-    © 2025 VyCheckout &nbsp;·&nbsp;
+    © 2025 GalaxyVy &nbsp;·&nbsp;
     <span onclick="showPolicy('privacy')">Privacy Policy</span> &nbsp;·&nbsp;
     <span onclick="closePolicy()">Back to App</span>
   </div>
@@ -4471,7 +4471,7 @@ document.addEventListener('keydown', e => {
     <div class="ig-section-label">POSTS</div>
     <div class="ig-grid g3" id="ig-grid"></div>
 
-    <div class="ig-powered">Powered by <a href="/">VyCheckout</a> · <a href="/?ref=" id="ig-ref-link">Join &amp; earn 1%</a></div>
+    <div class="ig-powered">Powered by <a href="/">GalaxyVy</a> · <a href="/?ref=" id="ig-ref-link">Join &amp; earn 1%</a></div>
 
   </div>
 </div>
@@ -4502,7 +4502,7 @@ document.addEventListener('keydown', e => {
     </div>
     <div class="fg" style="margin-bottom:.7rem">
       <label>Profile link</label>
-      <div class="un-wrap"><span class="un-pre">vycheckout.com/</span><input type="text" id="ep-un" maxlength="30" placeholder="yourname" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="checkUsername()"></div>
+      <div class="un-wrap"><span class="un-pre">galaxyvy.com/</span><input type="text" id="ep-un" maxlength="30" placeholder="yourname" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="checkUsername()"></div>
       <div class="photo-hint" id="ep-un-hint">Letters, numbers and _ — this becomes the link you share.</div>
     </div>
     <div class="fg" style="margin-bottom:.7rem">
@@ -4547,10 +4547,10 @@ async function initProfile(refCode) {
   _igProfileId = prof.id;
   window._currentProfileCode = prof.ref_code; // Share button shares THIS profile, not the viewer's
   window._currentProfileLink = profileLink(prof);
-  window._currentProfileName = prof.business_name || prof.full_name || 'VyCheckout seller';
+  window._currentProfileName = prof.business_name || prof.full_name || 'GalaxyVy seller';
   if (prof.username && location.search.includes('u=')) history.replaceState(null, '', '/' + prof.username);
 
-  const biz = prof.business_name || prof.full_name || 'VyCheckout User';
+  const biz = prof.business_name || prof.full_name || 'GalaxyVy User';
   setAvatar(document.getElementById('ig-av'), prof.avatar_url, prof.avatar);
   document.getElementById('ig-bio-name').textContent = biz;
   document.getElementById('ig-topbar-name').textContent = biz;
@@ -4644,7 +4644,7 @@ async function igToggleFollow() {
 function shareProfileUrl() {
   const url = window._currentProfileLink || (currentProfile && profileLink(currentProfile));
   if (!url) { toast('No profile to share', 'er'); return; }
-  openShare(url, window._currentProfileName || currentProfile?.business_name || 'My VyCheckout profile', 'Share profile');
+  openShare(url, window._currentProfileName || currentProfile?.business_name || 'My GalaxyVy profile', 'Share profile');
 }
 
 // ── Edit Profile Modal
@@ -4712,7 +4712,7 @@ function checkUsername() {
   _unTimer = setTimeout(async function() {
     let d; try { d = await api('GET', '/api/username?u=' + encodeURIComponent(v)); } catch (e) { return; }
     if (inp.value.trim().toLowerCase().replace(/^@/, '') !== v) return;
-    hint.textContent = d.available ? '✓ vycheckout.com/' + d.username + ' is available' : '✗ ' + (d.reason || 'Not available');
+    hint.textContent = d.available ? '✓ galaxyvy.com/' + d.username + ' is available' : '✗ ' + (d.reason || 'Not available');
     hint.className = 'photo-hint ' + (d.available ? 'un-ok' : 'un-bad');
   }, 400);
 }
@@ -4974,7 +4974,7 @@ function downloadQR() {
   if (!canvas) { const img = document.querySelector('#qr-img img'); if (img) { const a = document.createElement('a'); a.href = img.src; a.download = 'qr-code.png'; a.click(); } return; }
   const a = document.createElement('a');
   a.href = canvas.toDataURL('image/png');
-  a.download = 'vycheckout-qr.png';
+  a.download = 'galaxyvy-qr.png';
   a.click();
 }
 </script>
@@ -5009,7 +5009,7 @@ function showReceipt(r) {
   document.getElementById('receipt-amt').textContent = fmtAmt(r.amount, r.currency);
   document.getElementById('receipt-name').textContent = (r.description || '—') + (r.pending ? ' — first payment processing' : '');
   document.getElementById('receipt-method').textContent = r.method || 'PayPal';
-  document.getElementById('receipt-desc').textContent = 'Payment to ' + (r.business || 'VyCheckout');
+  document.getElementById('receipt-desc').textContent = 'Payment to ' + (r.business || 'GalaxyVy');
   document.getElementById('receipt-date').textContent = new Date(r.created_at || Date.now()).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
   document.getElementById('receipt-ref').textContent = r.id || '—';
   document.getElementById('receipt-modal').classList.add('open');

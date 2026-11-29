@@ -1,4 +1,4 @@
-// VyCheckout service worker: makes the site installable and shows a friendly page when offline.
+// GalaxyVy service worker: makes the site installable and shows a friendly page when offline.
 // It never caches API calls or payment pages, so balances and prices are always live.
 const CACHE = 'vy-shell-v1';
 const OFFLINE = '/offline';

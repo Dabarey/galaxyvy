@@ -224,7 +224,7 @@ ${text}`);
     const res = await fetch(env.RESEND_API_URL || "https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: env.EMAIL_FROM || "VyCheckout <noreply@example.com>", to: [to], subject, text, html })
+      body: JSON.stringify({ from: env.EMAIL_FROM || "GalaxyVy <noreply@example.com>", to: [to], subject, text, html })
     });
     if (!res.ok) console.error("Resend error", res.status, await res.text());
     return res.ok;
@@ -255,7 +255,7 @@ function notifyAdmin(env, subject, lines) {
   return sendEmail(env, { to, subject, text, html: `<pre style="font-family:system-ui,sans-serif">${escHtml(text)}</pre>` });
 }
 async function alert(env, subject, lines) {
-  const jobs = [notifyAdmin(env, `\u26A0\uFE0F VyCheckout: ${subject}`, lines)];
+  const jobs = [notifyAdmin(env, `\u26A0\uFE0F GalaxyVy: ${subject}`, lines)];
   if (env.ALERT_WEBHOOK_URL) {
     const text = `*${subject}*
 ${lines.join("\n")}`;
@@ -287,7 +287,7 @@ function payerReceiptEmail(env, { to, business, description, grossMinor, currenc
     `Reference: ${txnId}`,
     `Date: ${(/* @__PURE__ */ new Date()).toUTCString()}`
   ];
-  if (cancelUrl2) lines.push("", `This is a recurring subscription. To cancel it, open: ${cancelUrl2}`, "", `To see ${business}'s subscriber-only posts, log in to VyCheckout (or create a free account) with this email address: ${to}`);
+  if (cancelUrl2) lines.push("", `This is a recurring subscription. To cancel it, open: ${cancelUrl2}`, "", `To see ${business}'s subscriber-only posts, log in to GalaxyVy (or create a free account) with this email address: ${to}`);
   if (downloadUrl) lines.push("", `Your download: ${downloadUrl}`, "(Keep this email \u2014 the link is yours.)");
   if (shipping) lines.push("", "Delivering to:", shippingText(shipping), "", `${business} will email you a tracking number when it ships.`);
   const text = lines.join("\n");
@@ -302,7 +302,7 @@ function payerReceiptEmail(env, { to, business, description, grossMinor, currenc
     </table>
     ${downloadUrl ? `<p style="margin:16px 0"><a href="${escHtml(downloadUrl)}" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:700">\u2B07 Download your file</a></p><p style="font-size:12px;color:#777">Keep this email \u2014 the link is yours.</p>` : ""}
     ${shipping ? `<p style="font-size:14px"><strong>Delivering to:</strong><br>${escHtml(shippingText(shipping)).replace(/\n/g, "<br>")}</p><p style="font-size:13px;color:#555">${escHtml(business)} will email you a tracking number when it ships.</p>` : ""}
-    ${cancelUrl2 ? `<p style="font-size:13px;color:#555">This is a recurring subscription. <a href="${escHtml(cancelUrl2)}">Cancel it here</a> any time.</p><p style="font-size:13px;color:#555">⭐ To see ${escHtml(business)}’s subscriber-only posts, log in to VyCheckout (or create a free account) with <strong>${escHtml(to)}</strong>.</p>` : ""}
+    ${cancelUrl2 ? `<p style="font-size:13px;color:#555">This is a recurring subscription. <a href="${escHtml(cancelUrl2)}">Cancel it here</a> any time.</p><p style="font-size:13px;color:#555">⭐ To see ${escHtml(business)}’s subscriber-only posts, log in to GalaxyVy (or create a free account) with <strong>${escHtml(to)}</strong>.</p>` : ""}
   </div>`;
   return sendEmail(env, { to, subject: `Receipt: ${money(grossMinor, currency)} to ${business}`, text, html });
 }
@@ -444,7 +444,7 @@ async function consumeToken(env, token, purpose) {
 async function sendVerification(env, request, user) {
   const token = await issueToken(env, user.id, "verify", 3 * 864e5);
   const url = `${appUrl(env, request)}/api/auth/verify?token=${encodeURIComponent(token)}`;
-  await linkEmail(env, user.email, "Confirm your VyCheckout email", "Confirm your email address to finish setting up VyCheckout.", "Confirm email", url);
+  await linkEmail(env, user.email, "Confirm your GalaxyVy email", "Confirm your email address to finish setting up GalaxyVy.", "Confirm email", url);
 }
 async function signup(env, request, ctx) {
   const ip = clientIp(request);
@@ -474,7 +474,7 @@ async function signup(env, request, ctx) {
      VALUES (?,?,?,?,?,?,?)`
   ).bind(id, email, user.password_hash, full_name, business_name, user.ref_code, user.referrer_id).run();
   ctx.waitUntil(sendVerification(env, request, user));
-  ctx.waitUntil(notifyAdmin(env, "New VyCheckout signup", [`Name: ${full_name}`, `Business: ${business_name}`, `Email: ${email}`]));
+  ctx.waitUntil(notifyAdmin(env, "New GalaxyVy signup", [`Name: ${full_name}`, `Business: ${business_name}`, `Email: ${email}`]));
   const row = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id).first();
   return json({ user: selfView(env, row) }, 200, { "Set-Cookie": await createSession(env, id) });
 }
@@ -506,7 +506,7 @@ async function forgot(env, request, ctx) {
   if (u) {
     const token = await issueToken(env, u.id, "reset", 36e5);
     const url = `${appUrl(env, request)}/?reset=${encodeURIComponent(token)}`;
-    ctx.waitUntil(linkEmail(env, u.email, "Reset your VyCheckout password", "Someone asked to reset your VyCheckout password. The link works for 1 hour.", "Choose a new password", url));
+    ctx.waitUntil(linkEmail(env, u.email, "Reset your GalaxyVy password", "Someone asked to reset your GalaxyVy password. The link works for 1 hour.", "Choose a new password", url));
   }
   return json({ ok: true });
 }
@@ -599,7 +599,7 @@ async function googleCallback(env, request, ctx) {
        VALUES (?,?,1,?,?,?,?,?)`
     ).bind(id, email, info.sub, name, name, await genRefCode(env), await referrerIdFor(env, ref)).run();
     u = { id };
-    ctx.waitUntil(notifyAdmin(env, "New VyCheckout signup (Google)", [`Name: ${name}`, `Email: ${email}`]));
+    ctx.waitUntil(notifyAdmin(env, "New GalaxyVy signup (Google)", [`Name: ${name}`, `Email: ${email}`]));
   }
   const headers = new Headers({ Location: `${base2}/` });
   headers.append("Set-Cookie", await createSession(env, u.id));
@@ -647,6 +647,7 @@ var RESERVED = /* @__PURE__ */ new Set([
   "icons",
   "og",
   "vycheckout",
+  "galaxyvy",
   "explore",
   "discover",
   "feed",
@@ -1079,7 +1080,7 @@ async function recordPayment(env, ctx, order, p) {
   const txn = await env.DB.prepare("SELECT * FROM transactions WHERE provider = ? AND provider_ref = ?").bind(p.provider, p.providerRef).first();
   if (txn.id === txnId) {
     const method = p.provider === "paypal" ? "PayPal" : "Card";
-    const business = owner?.business_name || owner?.full_name || "VyCheckout";
+    const business = owner?.business_name || owner?.full_name || "GalaxyVy";
     await enqueueWebhook(env, ctx, txn.owner_id, "payment.succeeded", {
       transaction_id: txn.id,
       item_id: txn.item_id,
@@ -1178,7 +1179,7 @@ async function receiptView(env, txn) {
     amount: toMajor(txn.gross_minor, txn.currency),
     currency: txn.currency,
     description: txn.description,
-    business: owner?.business_name || owner?.full_name || "VyCheckout",
+    business: owner?.business_name || owner?.full_name || "GalaxyVy",
     method: txn.provider === "paypal" ? "PayPal" : "Card",
     created_at: txn.created_at,
     download_url: txn.download_token ? `${(env.APP_URL || "").replace(/\/$/, "")}/api/download/${txn.download_token}` : null
@@ -1673,7 +1674,7 @@ async function paypalSubscribeActivate(env, request, ctx) {
   row.provider_sub_id = b.subscription_id;
   await setStatus(env, row, "active");
   const paid = await syncPayPalPayments(env, ctx, row);
-  const business = item.business_name || item.full_name || "VyCheckout";
+  const business = item.business_name || item.full_name || "GalaxyVy";
   if (paid.length) return json({ receipt: { ...await receiptView(env, paid[0]), subscription: true } });
   return json({ receipt: subReceipt(env, row, item, business, { subscription: true, pending: true }) });
 }
@@ -1901,7 +1902,7 @@ async function sendPhoto(env, request, key, priv) {
 
 // src/kyc.js
 // Identity verification with Stripe Identity (ID document + live selfie), required before the first withdrawal.
-// Stripe keeps the documents; VyCheckout stores only the result. Set KYC_REQUIRED = "0" to switch the requirement off.
+// Stripe keeps the documents; GalaxyVy stores only the result. Set KYC_REQUIRED = "0" to switch the requirement off.
 var kycRequired = (env) => env.KYC_REQUIRED !== "0";
 var kycView = (u) => ({ status: u.kyc_status || "none", verified_at: u.kyc_verified_at || null, error: u.kyc_error || null });
 var KYC_ERRORS = {
@@ -2063,7 +2064,7 @@ async function connectStart(env, request) {
         "capabilities[transfers][requested]": "true",
         "capabilities[card_payments][requested]": "true",
         "business_profile[url]": `${base2}/${u.username || ""}`.replace(/\/$/, ""),
-        "business_profile[product_description]": "Sells products and services to buyers through VyCheckout payment links",
+        "business_profile[product_description]": "Sells products and services to buyers through GalaxyVy payment links",
         "metadata[user_id]": u.id
       }
     });
@@ -2134,7 +2135,7 @@ async function autoPayouts(env, ctx) {
       const t = await stripe(env, "/v1/transfers", {
         method: "POST",
         idempotencyKey: `wd-${id}`,
-        form: { amount: String(amount), currency: cur.toLowerCase(), destination: u.stripe_account_id, "metadata[withdrawal_id]": id, "metadata[user_id]": u.id, description: "VyCheckout payout" }
+        form: { amount: String(amount), currency: cur.toLowerCase(), destination: u.stripe_account_id, "metadata[withdrawal_id]": id, "metadata[user_id]": u.id, description: "GalaxyVy payout" }
       });
       if (t.ok && t.data?.id) {
         platform[cur] -= amount;
@@ -2581,7 +2582,7 @@ async function publicItem(env, request, id) {
      WHERE i.id = ? AND i.deleted_at IS NULL AND u.suspended = 0 AND u.deleted_at IS NULL`
   ).bind(String(id).slice(0, 64)).first();
   if (!i) throw notFound("This link may have been removed.");
-  const business = i.business_name || i.full_name || "VyCheckout";
+  const business = i.business_name || i.full_name || "GalaxyVy";
   const viewer = await getSessionUser(env, request);
   const [followers, isFollowing] = await env.DB.batch([
     env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE following_id = ?").bind(i.user_id),
@@ -2707,14 +2708,14 @@ async function sendPayout(env, request, id, ctx) {
       sender_batch_header: {
         sender_batch_id: `${w.id}-${Date.now()}`,
         // must be unique per attempt
-        email_subject: "You have a payout from VyCheckout",
-        email_message: "Your VyCheckout withdrawal has been sent."
+        email_subject: "You have a payout from GalaxyVy",
+        email_message: "Your GalaxyVy withdrawal has been sent."
       },
       items: [{
         recipient_type: "EMAIL",
         receiver: w.destination,
         sender_item_id: w.id,
-        note: "VyCheckout withdrawal",
+        note: "GalaxyVy withdrawal",
         amount: { value: majorString(w.amount_minor, w.currency), currency: w.currency }
       }]
     }
@@ -2800,7 +2801,7 @@ async function changePassword(env, request) {
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(u.id)
   ]);
   await audit(env, u.id, "password_change", u.id);
-  if (u.email) await sendEmail(env, { to: u.email, subject: "Your VyCheckout password was changed", text: "Your password was just changed. If this wasn't you, reset your password now and contact support." });
+  if (u.email) await sendEmail(env, { to: u.email, subject: "Your GalaxyVy password was changed", text: "Your password was just changed. If this wasn't you, reset your password now and contact support." });
   return json({ ok: true }, 200, { "Set-Cookie": await createSession(env, u.id) });
 }
 async function changeEmail(env, request, ctx) {
@@ -2813,7 +2814,7 @@ async function changeEmail(env, request, ctx) {
   if (taken) throw bad("Another account already uses that email");
   await env.DB.prepare("UPDATE users SET email = ?, email_verified = 0, google_sub = NULL WHERE id = ?").bind(email, u.id).run();
   await audit(env, u.id, "email_change", u.id, { from: u.email, to: email });
-  ctx.waitUntil(sendEmail(env, { to: u.email, subject: "Your VyCheckout email was changed", text: `Your account email was changed to ${email}. If this wasn't you, contact support right away.` }));
+  ctx.waitUntil(sendEmail(env, { to: u.email, subject: "Your GalaxyVy email was changed", text: `Your account email was changed to ${email}. If this wasn't you, contact support right away.` }));
   ctx.waitUntil(sendVerification(env, request, { id: u.id, email }));
   const fresh = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(u.id).first();
   return json({ user: selfView(env, fresh) });
@@ -3077,7 +3078,7 @@ var base = (env, url) => (env.APP_URL || url.origin).replace(/\/$/, "");
 var PAGE_PATH = /^\/[A-Za-z0-9_]{3,30}\/?$/;
 var profileUrl = (b, p) => p.username ? `${b}/${p.username}` : `${b}/?u=${p.ref_code}`;
 var HOME = {
-  title: "VyCheckout \u2014 Payment Links for Creators",
+  title: "GalaxyVy \u2014 Payment Links for Creators",
   description: "Create a payment link in minutes and get paid by card or PayPal. Collections, subscriptions, pay links and a 1% referral programme. Free to join, no monthly fees."
 };
 async function metaFor(env, url) {
@@ -3085,12 +3086,12 @@ async function metaFor(env, url) {
   const pay = url.searchParams.get("pay");
   const path = url.pathname.replace(/\/$/, "").slice(1).toLowerCase();
   if (path === "help") return {
-    title: "Help & FAQ | VyCheckout",
+    title: "Help & FAQ | GalaxyVy",
     image: b + "/og.png",
     bigImage: true,
     url: b + "/help",
     type: "website",
-    description: "How VyCheckout works: fees, payment hold, withdrawals, refunds, shipping, digital downloads, discount codes and referrals."
+    description: "How GalaxyVy works: fees, payment hold, withdrawals, refunds, shipping, digital downloads, discount codes and referrals."
   };
   const byName = path && path !== "index.html" ? path : null;
   const u = url.searchParams.get("u") || byName;
@@ -3102,14 +3103,14 @@ async function metaFor(env, url) {
          WHERE i.id = ? AND i.type = ? AND i.deleted_at IS NULL AND u.suspended = 0 AND u.deleted_at IS NULL`
       ).bind(id, type).first();
       if (i && i.is_post) {
-        const seller = i.business_name || i.full_name || "a VyCheckout seller";
+        const seller = i.business_name || i.full_name || "a GalaxyVy seller";
         // Locked posts never show their photo or caption in previews
-        if (i.fans_only) return { title: `Subscribers-only post | ${clip(seller, 50)}`, description: `Subscribe to ${seller} on VyCheckout to see this post and all their subscriber-only posts.`, image: b + "/og.png", bigImage: true, url: `${b}/?pay=col:${i.id}`, type: "article", noindex: true };
+        if (i.fans_only) return { title: `Subscribers-only post | ${clip(seller, 50)}`, description: `Subscribe to ${seller} on GalaxyVy to see this post and all their subscriber-only posts.`, image: b + "/og.png", bigImage: true, url: `${b}/?pay=col:${i.id}`, type: "article", noindex: true };
         const img = i.image_key ? `/api/posts/${i.id}/photo` : null;
-        return { title: `${clip(i.description || "Post", 70)} | ${clip(seller, 40)}`, description: clip(`${i.description ? i.description + " — " : ""}A post by ${seller} on VyCheckout.`, 200), image: img ? b + img : b + "/og.png", bigImage: !!img, url: `${b}/?pay=col:${i.id}`, type: "article", noindex: false };
+        return { title: `${clip(i.description || "Post", 70)} | ${clip(seller, 40)}`, description: clip(`${i.description ? i.description + " — " : ""}A post by ${seller} on GalaxyVy.`, 200), image: img ? b + img : b + "/og.png", bigImage: !!img, url: `${b}/?pay=col:${i.id}`, type: "article", noindex: false };
       }
       if (i) {
-        const seller = i.business_name || i.full_name || "a VyCheckout seller";
+        const seller = i.business_name || i.full_name || "a GalaxyVy seller";
         const expired = !!(i.expires_at && new Date(i.expires_at) < /* @__PURE__ */ new Date());
         const amount = i.custom_amount ? "Any amount" : price(i.amount_minor + (i.ship_required ? i.ship_fee_minor : 0), i.currency);
         const per = i.type === "sub" ? ` / ${CYCLE[i.cycle] || "month"}` : "";
@@ -3117,7 +3118,7 @@ async function metaFor(env, url) {
         const img = mediaUrl(i.image_key);
         return {
           title: `${clip(i.name, 70)} \u2014 ${amount}${per} | ${clip(seller, 40)}`,
-          description: clip(`${i.description || i.note || ""}${i.description || i.note ? " \u2014 " : ""}Pay ${seller} ${amount}${per}${ship} securely by card or PayPal on VyCheckout.`, 200),
+          description: clip(`${i.description || i.note || ""}${i.description || i.note ? " \u2014 " : ""}Pay ${seller} ${amount}${per}${ship} securely by card or PayPal on GalaxyVy.`, 200),
           image: img ? b + img : b + "/og.png",
           bigImage: !!img,
           url: `${b}/?pay=${type}:${i.id}`,
@@ -3129,7 +3130,7 @@ async function metaFor(env, url) {
         };
       }
     }
-    return { ...HOME, title: "Payment link not found | VyCheckout", image: b + "/og.png", url: b + "/", noindex: true };
+    return { ...HOME, title: "Payment link not found | GalaxyVy", image: b + "/og.png", url: b + "/", noindex: true };
   }
   if (u) {
     const code = String(u).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
@@ -3139,11 +3140,11 @@ async function metaFor(env, url) {
        FROM users WHERE (ref_code = ?1 OR username = ?2) AND deleted_at IS NULL AND suspended = 0 LIMIT 1`
     ).bind(code, String(u).toLowerCase().slice(0, 30)).first();
     if (p) {
-      const name = p.business_name || p.full_name || "VyCheckout seller";
+      const name = p.business_name || p.full_name || "GalaxyVy seller";
       const img = mediaUrl(p.avatar_key);
       return {
-        title: `${clip(name, 60)} | VyCheckout`,
-        description: clip(p.bio ? `${p.bio} \u2014 Shop and pay ${name} on VyCheckout.` : `Shop and pay ${name} by card or PayPal on VyCheckout.`, 200),
+        title: `${clip(name, 60)} | GalaxyVy`,
+        description: clip(p.bio ? `${p.bio} \u2014 Shop and pay ${name} on GalaxyVy.` : `Shop and pay ${name} by card or PayPal on GalaxyVy.`, 200),
         image: img ? b + img : b + "/og.png",
         bigImage: false,
         url: profileUrl(b, p),
@@ -3152,7 +3153,7 @@ async function metaFor(env, url) {
         // empty profiles add nothing to search
       };
     }
-    return { ...HOME, title: "Profile not found | VyCheckout", image: b + "/og.png", url: b + "/", noindex: true };
+    return { ...HOME, title: "Profile not found | GalaxyVy", image: b + "/og.png", url: b + "/", noindex: true };
   }
   const priv = ["reset", "verify", "cancel_sub", "ref", "kyc", "connect"].some((k) => url.searchParams.has(k));
   return { ...HOME, image: b + "/og.png", bigImage: true, url: b + "/", type: "website", noindex: priv };
@@ -3162,7 +3163,7 @@ function tags(m) {
     `<meta name="description" content="${esc(m.description)}">`,
     `<link rel="canonical" href="${esc(m.url)}">`,
     `<meta name="robots" content="${m.noindex ? "noindex, nofollow" : "index, follow, max-image-preview:large"}">`,
-    `<meta property="og:site_name" content="VyCheckout">`,
+    `<meta property="og:site_name" content="GalaxyVy">`,
     `<meta property="og:type" content="${esc(m.type || "website")}">`,
     `<meta property="og:title" content="${esc(m.title)}">`,
     `<meta property="og:description" content="${esc(m.description)}">`,
@@ -3475,7 +3476,13 @@ async function route(request, env, ctx) {
 }
 var index_default = {
   async fetch(request, env, ctx) {
-    const p = new URL(request.url).pathname;
+    const u0 = new URL(request.url);
+    const p = u0.pathname;
+    // Old addresses (vycheckout.com, www.) move to the main one; API calls and payment webhooks keep working where they are
+    if (env.CANONICAL_HOST && u0.hostname !== env.CANONICAL_HOST && u0.hostname !== "localhost" && u0.hostname !== "127.0.0.1"
+        && (request.method === "GET" || request.method === "HEAD") && !p.startsWith("/api/") && !p.startsWith("/webhooks/")) {
+      return Response.redirect(`https://${env.CANONICAL_HOST}${p}${u0.search}`, 301);
+    }
     if (request.method === "GET" || request.method === "HEAD") {
       try {
         if (p === "/offline") return env.ASSETS.fetch(request);
