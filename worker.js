@@ -2183,7 +2183,7 @@ var CYCLES2 = ["WEEKLY", "MONTHLY", "QUARTERLY", "ANNUALLY"];
 var MAX_ITEMS_PER_USER = 1e3;
 var MAX_POSTS_PER_USER = 100;
 function minWithdraw(env, method, currency) {
-  const base2 = method === "paypal" ? parseFloat(env.MIN_WITHDRAW_PAYPAL || "100") : parseFloat(env.MIN_WITHDRAW_BANK || "500");
+  const base2 = method === "paypal" ? parseFloat(env.MIN_WITHDRAW_PAYPAL || "100") : parseFloat(env.MIN_WITHDRAW_BANK || "100");
   return isZeroDecimal(currency) ? base2 * 100 : base2;
 }
 var itemView = (i) => ({
@@ -2707,7 +2707,7 @@ function publicConfig(env) {
     turnstile_site_key: env.TURNSTILE_SECRET_KEY ? env.TURNSTILE_SITE_KEY || null : null,
     referral_pct: parseInt(env.REFERRAL_BPS || "100", 10) / 100,
     min_payment: parseFloat(env.MIN_PAYMENT || "3"),
-    min_withdraw: { paypal: parseFloat(env.MIN_WITHDRAW_PAYPAL || "100"), bank: parseFloat(env.MIN_WITHDRAW_BANK || "500") },
+    min_withdraw: { paypal: parseFloat(env.MIN_WITHDRAW_PAYPAL || "100"), bank: parseFloat(env.MIN_WITHDRAW_BANK || "100") },
     hold_days: holdDays(env),
     new_account_hold_days: parseFloat(env.NEW_ACCOUNT_HOLD_DAYS || "14"),
     currencies: CURRENCIES

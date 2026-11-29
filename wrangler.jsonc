@@ -53,7 +53,7 @@
     "PLATFORM_FEE_BPS": "1900",
     "REFERRAL_BPS": "100",
     "MIN_WITHDRAW_PAYPAL": "100",
-    "MIN_WITHDRAW_BANK": "500",
+    "MIN_WITHDRAW_BANK": "100",
     "MAX_PAYMENT": "10000",
     "HOLD_DAYS": "7",
     "NEW_ACCOUNT_HOLD_DAYS": "14",
@@ -63,6 +63,6 @@
     "KYC_REQUIRED": "1",
     // Automatic payouts with Stripe Connect. "1" once Connect is set up in the Stripe Dashboard.
     "CONNECT_ENABLED": "0",
-    "MIN_AUTO_PAYOUT": "10"
+    "MIN_AUTO_PAYOUT": "100"
   }
 }
