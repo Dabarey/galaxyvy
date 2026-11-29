@@ -1,5 +1,5 @@
 {
-  "name": "vycheckout",
+  "name": "galaxyvy",
   "private": true,
   "type": "module",
   "scripts": { "deploy": "wrangler deploy" },

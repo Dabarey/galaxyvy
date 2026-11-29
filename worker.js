@@ -917,7 +917,7 @@ async function attempt(env, row) {
   try {
     const res = await fetch(row.url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "User-Agent": "VyCheckout-Webhooks/1.0", "VyCheckout-Signature": `t=${t},v1=${sig}` },
+      headers: { "Content-Type": "application/json", "User-Agent": "GalaxyVy-Webhooks/1.0", "GalaxyVy-Signature": `t=${t},v1=${sig}`, "VyCheckout-Signature": `t=${t},v1=${sig}` },
       body: row.payload,
       redirect: "manual",
       signal: AbortSignal.timeout(1e4)
@@ -3085,7 +3085,7 @@ function checkCsrf(request, env) {
   const self = new URL(request.url).origin;
   const allowed = [self, env.APP_URL && env.APP_URL.replace(/\/$/, "")].filter(Boolean);
   if (origin && !allowed.includes(origin)) throw new HttpError(403, "Cross-site request blocked", "csrf");
-  if (request.headers.get("X-Requested-With") !== "VyCheckout") throw new HttpError(403, "Missing request header", "csrf");
+  if (!["GalaxyVy", "VyCheckout"].includes(request.headers.get("X-Requested-With"))) throw new HttpError(403, "Missing request header", "csrf");
 }
 async function stripeWebhook(env, request, ctx) {
   const raw = await request.text();

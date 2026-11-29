@@ -1132,7 +1132,7 @@ async function api(method, path, body, _retried) {
     res = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: Object.assign({ 'X-Requested-With': 'VyCheckout' }, body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      headers: Object.assign({ 'X-Requested-With': 'GalaxyVy' }, body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch (e) {
@@ -1189,7 +1189,7 @@ async function ensureHuman(force) {
       });
       const res = await fetch('/api/human', {
         method: 'POST', credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'VyCheckout' },
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GalaxyVy' },
         body: JSON.stringify({ token }),
       });
       const d = await res.json().catch(() => ({}));
@@ -1789,7 +1789,7 @@ async function renderUserDash() {
             <button class="bxs" style="margin-left:.2rem" onclick="saveWebhookUrl(true)">New secret</button>
           </div>
           <div style="font-size:.68rem;color:var(--ink3);margin-top:.6rem;line-height:1.55">
-            Each webhook has a <code>VyCheckout-Signature: t=…,v1=…</code> header. To check it, compute HMAC-SHA256 of
+            Each webhook has a <code>GalaxyVy-Signature: t=…,v1=…</code> header. To check it, compute HMAC-SHA256 of
             <code>t + "." + raw body</code> with your signing secret and compare it to <code>v1</code>. Reject requests older than 5 minutes.
             Events: <code>payment.succeeded</code>, <code>payment.refunded</code>.
           </div>
@@ -2289,7 +2289,7 @@ async function uploadImage(file, kind) {
   try {
     res = await fetch('/api/media?kind=' + kind, {
       method: 'POST', credentials: 'same-origin',
-      headers: { 'X-Requested-With': 'VyCheckout', 'Content-Type': 'image/jpeg' }, body: blob,
+      headers: { 'X-Requested-With': 'GalaxyVy', 'Content-Type': 'image/jpeg' }, body: blob,
     });
   } catch (e) { throw new Error('Network error — check your connection and try again'); }
   let d = null; try { d = await res.json(); } catch (e) {}
@@ -2381,7 +2381,7 @@ async function uploadSaleFile(prefix, file) {
   try {
     const res = await fetch('/api/files', {
       method: 'POST', credentials: 'same-origin',
-      headers: { 'X-Requested-With': 'VyCheckout', 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) },
+      headers: { 'X-Requested-With': 'GalaxyVy', 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) },
       body: file,
     });
     let d = null; try { d = await res.json(); } catch (e) {}
