@@ -1411,7 +1411,6 @@ async function renderUserDash() {
   sb_el.innerHTML = `
     <div class="sb-lbl">Overview</div>
     <button class="sbb active" onclick="spU('p-home',this)"><span class="si">🏠</span>Home</button>
-    <button class="sbb" onclick="spU('p-api',this)"><span class="si">⚡</span>API Keys</button>
     <button class="sbb" onclick="spU('p-account',this)"><span class="si">⚙️</span>Account</button>
     <div class="sb-lbl">Payments</div>
     <button class="sbb" onclick="spU('p-cols',this)"><span class="si">🌍</span>Public links</button>
@@ -1425,7 +1424,9 @@ async function renderUserDash() {
     <div class="sb-lbl">Finance</div>
     <button class="sbb" onclick="spU('p-txn',this)"><span class="si">💰</span>Transactions</button>
     <button class="sbb" onclick="spU('p-wd',this)"><span class="si">🏦</span>Withdraw</button>
-    <button class="sbb" onclick="spU('p-ref',this)"><span class="si">👥</span>Referrals</button>`;
+    <button class="sbb" onclick="spU('p-ref',this)"><span class="si">👥</span>Referrals</button>
+    <div class="sb-lbl">Developers</div>
+    <button class="sbb" onclick="spU('p-api',this)"><span class="si">⚡</span>API Keys</button>`;
 
   const dm = g('dash-dm');
   dm.innerHTML = `
