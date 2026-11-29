@@ -1419,7 +1419,6 @@ async function renderUserDash() {
     <button class="sbb" onclick="spU('p-posts',this)"><span class="si">📸</span>Posts</button>
     <button class="sbb" onclick="spU('p-codes',this)"><span class="si">🏷️</span>Discount codes</button>
     <div class="sb-lbl">Create</div>
-    <button class="sbb" onclick="spU('p-ns',this)"><span class="si">➕</span>New Subscription</button>
     <button class="sbb" onclick="spU('p-nl',this)"><span class="si">➕</span>New Pay Link</button>
     <div class="sb-lbl">Finance</div>
     <button class="sbb" onclick="spU('p-txn',this)"><span class="si">💰</span>Transactions</button>
@@ -1593,15 +1592,18 @@ async function renderUserDash() {
             <div class="fg" id="nl-e-wrap" style="display:none"><label>Expires In</label><select id="nl-e"><option value="0">Never</option><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option></select></div>
           </div>
 
+          <div class="fg"><label>Repeat</label><select id="nl-rep" onchange="nlRepToggle()">
+            <option value="ONE">One-time payment</option><option value="WEEKLY">🔁 Every week</option><option value="MONTHLY">🔁 Every month</option><option value="QUARTERLY">🔁 Every 3 months</option><option value="ANNUALLY">🔁 Every year</option>
+          </select><div class="photo-hint" id="nl-rep-hint" style="display:none">The buyer is charged automatically until they cancel (they can cancel from their receipt email).</div></div>
           <div class="fg"><label>Currency</label><select id="nl-c" onchange="updateFlag('nl-c','nl-flag');nlPreview()">
             <option value="USD">🇺🇸 USD</option><option value="EUR">🇪🇺 EUR</option><option value="GBP">🇬🇧 GBP</option>
             <option value="AUD">🇦🇺 AUD</option><option value="CAD">🇨🇦 CAD</option><option value="SGD">🇸🇬 SGD</option>
             <option value="JPY">🇯🇵 JPY</option><option value="MXN">🇲🇽 MXN</option><option value="HKD">🇭🇰 HKD</option>
           </select></div>
-          <div class="fg"><label class="ship-toggle"><input type="checkbox" id="nl-ship" onchange="shipToggle('nl')"><span>📦 Needs shipping — ask the buyer for a delivery address</span></label>
+          <div class="fg" id="nl-ship-wrap"><label class="ship-toggle"><input type="checkbox" id="nl-ship" onchange="shipToggle('nl')"><span>📦 Needs shipping — ask the buyer for a delivery address</span></label>
             <div class="ship-fee-wrap" id="nl-sf-wrap" style="display:none"><label>Shipping fee (optional)</label><input type="number" id="nl-sf" placeholder="0.00 = free shipping" min="0" step="0.01"><div class="photo-hint">Added to the price at checkout. The <span class="fee-pct">19%</span> platform fee applies to the total.</div></div></div>
           <div class="fg"><label>Photo (optional)</label><div class="photo-pick"><div class="photo-thumb" id="nl-ph-th">📷</div><div><button type="button" class="bxs" onclick="pickPhoto('nl')">Add photo</button> <button type="button" class="bxs rd" id="nl-ph-rm" style="display:none" onclick="clearPhoto('nl')">Remove</button><div class="photo-hint">Shown in your followers’ feed and on the payment page.</div></div></div></div>
-          <div class="fg"><label>Digital file (optional)</label><div class="photo-pick"><div class="photo-thumb" id="nl-fl-th">📎</div><div><button type="button" class="bxs" onclick="pickFile('nl')">Add file</button> <button type="button" class="bxs rd" id="nl-fl-rm" style="display:none" onclick="clearFile('nl')">Remove</button><div class="photo-hint" id="nl-fl-name">PDF, ebook, music, zip… (max 25 MB). Buyers get a download link right after paying.</div></div></div></div>
+          <div class="fg" id="nl-fl-wrap"><label>Digital file (optional)</label><div class="photo-pick"><div class="photo-thumb" id="nl-fl-th">📎</div><div><button type="button" class="bxs" onclick="pickFile('nl')">Add file</button> <button type="button" class="bxs rd" id="nl-fl-rm" style="display:none" onclick="clearFile('nl')">Remove</button><div class="photo-hint" id="nl-fl-name">PDF, ebook, music, zip… (max 25 MB). Buyers get a download link right after paying.</div></div></div></div>
           <div class="fg"><label id="nl-no-l">Description (optional)</label><textarea id="nl-no" placeholder="What is this for?"></textarea></div>
           <div class="fee-note" id="nl-fee"></div>
           <button class="ba" id="nl-btn" onclick="createLink()">Save &amp; Get Link</button>
@@ -1833,10 +1835,11 @@ async function loadUserData() {
   _dash = d;
   currentUser = currentProfile = d.user;
 
-  const cols = d.items.filter(i => i.type === 'col' && !i.is_post);
+  // Public links: one-time collections + public recurring links. Private: pay links + private recurring links.
+  const cols = d.items.filter(i => (i.type === 'col' && !i.is_post) || (i.type === 'sub' && !i.profile_plan && !i.hidden && !i.is_private));
   renderPosts(d.items.filter(i => i.is_post));
   const subs = d.items.filter(i => i.type === 'sub');
-  const lnks = d.items.filter(i => i.type === 'lnk');
+  const lnks = d.items.filter(i => i.type === 'lnk' || (i.type === 'sub' && !i.profile_plan && !i.hidden && i.is_private));
 
   if (g('ref-inp')) g('ref-inp').value = location.origin + location.pathname + '?ref=' + (currentProfile.ref_code || '');
 
@@ -1865,8 +1868,10 @@ async function loadUserData() {
     : '';
   renderKyc(d.user);
   renderConnect(d.user);
+  _subCount = {};
+  (d.subscriptions || []).forEach(x => { if (x.status === 'active' || x.status === 'past_due') _subCount[x.item_id] = (_subCount[x.item_id] || 0) + 1; });
   renderCols(cols, d.transactions);
-  renderSubs(subs);
+  renderSubs(subs.filter(i => !i.hidden));
   renderLnks(lnks);
   renderTxns(d.transactions);
   renderWdPanel(d.withdrawals, d.balances, d.held, d.next_release, d.hold_days);
@@ -1926,7 +1931,10 @@ function gradClass(id) {
   let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return 'gr' + (h % 5);
 }
-function priceLabel(item) { return item.custom_amount ? 'Any amount' : fmtAmt(item.amount, item.currency); }
+function priceLabel(item) {
+  if (item.custom_amount) return 'Any amount';
+  return fmtAmt(item.amount, item.currency) + (item.type === 'sub' ? ' / ' + cycleWord(item.cycle) : '');
+}
 // The square part of a post: the photo, or the name and price on a colour background
 function postVisual(item, priceClass) {
   const frag = document.createDocumentFragment();
@@ -2028,7 +2036,7 @@ function renderPost(item, showFollow) {
   } else if (!item.is_post) {
     const pay = document.createElement('button');
     pay.className = 'wall-pay-btn';
-    pay.textContent = 'Pay ' + priceLabel(item);
+    pay.textContent = item.type === 'sub' ? '🔁 Subscribe · ' + priceLabel(item) : 'Pay ' + priceLabel(item);
     pay.onclick = function() { location.href = payUrl; };
     foot.appendChild(pay);
   }
@@ -2498,13 +2506,15 @@ function renderCols(cols, txns) {
   if (!cols.length) { g2.innerHTML = empt('🌍', 'No public links yet.'); return; }
   g2.innerHTML = cols.map(c => {
     const cnt = txns.filter(t => t.item_id === c.id && t.status !== 'refunded').length;
-    return `<div class="cc"><div class="cct bl"></div>
-      <span class="cbdg bbl">Public</span>
+    const rec = c.type === 'sub';
+    const subs = rec ? (_subCount[c.id] || 0) : 0;
+    return `<div class="cc"><div class="cct ${rec ? 'pu' : 'bl'}"></div>
+      <span class="cbdg bbl">Public</span>${rec ? ` <span class="cbdg bpu">🔁 Every ${cycleWord(c.cycle)}</span>` : ''}
       <div class="cn">${esc(c.name)}</div>
-      <div class="ca">${c.custom_amount ? 'Any amount' : fmtAmt(c.amount, c.currency)} <small style="font-size:.68rem;color:var(--ink2)">${esc(c.currency || 'USD')}</small></div>
+      <div class="ca">${esc(priceLabel(c))}</div>
       <div class="cd">${esc(c.description || '')}</div>
-      <div class="cm">Created ${fd(c.created_at)} · ${cnt} payment${cnt !== 1 ? 's' : ''}</div>
-      ${cardActions('col', c, '💳 Pay', 'vy_collections')}</div>`;
+      <div class="cm">Created ${fd(c.created_at)} · ${rec ? subs + ' active subscriber' + (subs === 1 ? '' : 's') : cnt + ' payment' + (cnt !== 1 ? 's' : '')}</div>
+      ${cardActions(c.type, c, rec ? '🔗 Open checkout' : '💳 Pay', rec ? 'vy_subscriptions' : 'vy_collections')}</div>`;
   }).join('');
 }
 
@@ -2514,11 +2524,11 @@ function renderSubs(subs) {
   (_dash?.subscriptions || []).forEach(x => { if (x.status === 'active' || x.status === 'past_due') _subCount[x.item_id] = (_subCount[x.item_id] || 0) + 1; });
   const g2 = g('subs-g');
   if (!g2) return;
-  if (!subs.length) { g2.innerHTML = empt('🔄', 'No subscription plans yet.'); return; }
+  if (!subs.length) { g2.innerHTML = empt('🔄', 'No subscriptions yet. Set your profile subscription in Edit Profile, or make a recurring pay link.'); return; }
   g2.innerHTML = subs.map(s => {
     const cy = esc(s.cycle || 'MONTHLY');
     return `<div class="cc"><div class="cct pu"></div>
-      <span class="cbdg bpu">Subscription · ${cy}</span>
+      <span class="cbdg bpu">${s.profile_plan ? '⭐ Profile subscription' : '🔁 ' + (s.is_private ? 'Private' : 'Public') + ' recurring link'} · every ${cycleWord(s.cycle)}</span>
       <div class="cn">${esc(s.name)}</div>
       <div class="ca">${fmtAmt(s.amount, s.currency)}<small style="font-size:.68rem;color:var(--ink2)">/${cy.toLowerCase()}</small></div>
       <div class="cd">${esc(s.description || '')}</div>
@@ -2533,13 +2543,14 @@ function renderLnks(lnks) {
   if (!lnks.length) { g2.innerHTML = empt('🔗', 'No payment links yet.'); return; }
   g2.innerHTML = lnks.map(l => {
     const exp = l.expires_at && new Date(l.expires_at) < new Date();
-    return `<div class="cc"><div class="cct ${exp ? 'rd' : 'gr'}"></div>
-      <span class="cbdg ${exp ? 'bred' : 'bgr'}">${exp ? 'Expired' : 'Active'}</span>
+    const rec = l.type === 'sub';
+    return `<div class="cc"><div class="cct ${exp ? 'rd' : rec ? 'pu' : 'gr'}"></div>
+      <span class="cbdg ${exp ? 'bred' : 'bgr'}">${exp ? 'Expired' : 'Active'}</span>${rec ? ` <span class="cbdg bpu">🔁 Every ${cycleWord(l.cycle)}</span>` : ''}
       <div class="cn">${esc(l.name)}</div>
-      <div class="ca">${l.custom_amount ? 'Any amount' : fmtAmt(l.amount, l.currency)}</div>
-      <div class="cd">${esc(l.note || '')}</div>
-      <div class="cm">Created ${fd(l.created_at)}${l.expires_at ? ' · Exp ' + fd(l.expires_at) : ''}</div>
-      ${cardActions('lnk', l, '💳 Test', 'vy_pay_links')}</div>`;
+      <div class="ca">${esc(priceLabel(l))}</div>
+      <div class="cd">${esc(l.note || l.description || '')}</div>
+      <div class="cm">Created ${fd(l.created_at)}${l.expires_at ? ' · Exp ' + fd(l.expires_at) : ''}${rec ? ' · ' + (_subCount[l.id] || 0) + ' active subscriber' + ((_subCount[l.id] || 0) === 1 ? '' : 's') : ''}</div>
+      ${cardActions(l.type, l, rec ? '🔗 Open checkout' : '💳 Test', rec ? 'vy_subscriptions' : 'vy_pay_links')}</div>`;
   }).join('');
 }
 
@@ -2751,13 +2762,13 @@ function renderRef(refs, refEarned) {
 // Panel switcher bars
 function listBar(active) {
   const items = [['p-cols', '🌍 Public'], ['p-lnks', '🔒 Private'], ['p-subs', '🔄 Subscriptions']];
-  const newFor = { 'p-cols': 'p-nl', 'p-subs': 'p-ns', 'p-lnks': 'p-nl' }[active];
+  const newFor = { 'p-cols': 'p-nl', 'p-subs': 'p-nl', 'p-lnks': 'p-nl' }[active];
   return '<div class="qbar">' + items.map(([id, l]) =>
     `<button class="qb${id === active ? ' on' : ''}" onclick="quickNav('${id}')">${l}</button>`).join('') +
     `<button class="qb new" onclick="quickNav('${newFor}')">➕ New</button></div>`;
 }
 function newBar(active) {
-  const items = [['p-nl', 'Pay Link'], ['p-ns', 'Subscription'], ['p-posts', 'Post']];
+  const items = [['p-nl', 'Pay Link'], ['p-posts', 'Post']];
   return '<div class="qbar"><span class="qbar-l">New</span>' + items.map(([id, l]) =>
     `<button class="qb${id === active ? ' on' : ''}" onclick="quickNav('${id}')">${l}</button>`).join('') + '</div>';
 }
@@ -2823,12 +2834,22 @@ async function createSub() {
 }
 
 function nlPublic() { const c = g('nl-pub'); return !c || c.checked; }
+function nlRepeat() { const v = gi('nl-rep'); return v && v !== 'ONE' ? v : null; }
+function nlRepToggle() {
+  const rec = !!nlRepeat();
+  // Recurring links: no shipping, files or expiry; they're paid on the checkout page
+  ['nl-ship-wrap', 'nl-fl-wrap'].forEach(id => { if (g(id)) g(id).style.display = rec ? 'none' : ''; });
+  if (rec) { clearShip('nl'); clearFile('nl'); }
+  if (g('nl-rep-hint')) g('nl-rep-hint').style.display = rec ? '' : 'none';
+  if (g('nl-e-wrap')) g('nl-e-wrap').style.display = nlPublic() || rec ? 'none' : '';
+  nlPreview();
+}
 function nlPubToggle() {
   const pub = nlPublic();
   if (g('nl-pub-hint')) g('nl-pub-hint').textContent = pub
     ? 'Public — anyone can find and buy it. Turn off for a private link (like an invoice) that only people you send it to can see.'
     : 'Private — only people you send the link to can see it. It can expire and isn’t shown on your profile or in Discover.';
-  if (g('nl-e-wrap')) g('nl-e-wrap').style.display = pub ? 'none' : '';
+  if (g('nl-e-wrap')) g('nl-e-wrap').style.display = pub || nlRepeat() ? 'none' : '';
   if (g('nl-no-l')) g('nl-no-l').textContent = pub ? 'Description (optional)' : 'Note for the payer (optional)';
   if (g('nl-no')) g('nl-no').placeholder = pub ? 'What is this for?' : 'Extra context for the payer';
 }
@@ -2838,12 +2859,15 @@ async function createLink() {
   const expires_days = parseInt(gi('nl-e') || '0', 10);
   if (!name) { toast('Enter a title for your link', 'er'); g('nl-n')?.focus(); return; }
   if (!amt || amt < minPay(cur)) { toast('Enter an amount (minimum ' + fmtAmt(minPay(cur), cur) + ')', 'er'); g('nl-a')?.focus(); return; }
-  const pub = nlPublic();
-  const item = pub
+  const pub = nlPublic(), rep = nlRepeat();
+  const type = rep ? 'sub' : pub ? 'col' : 'lnk';
+  const item = rep
+    ? await saveItem('sub', { name, amount: amt, currency: cur, cycle: rep, description: note, private: !pub }, 'nl-btn', 'Save &amp; Get Link', 'nl', 'lnk')
+    : pub
     ? await saveItem('col', { name, amount: amt, currency: cur, description: note }, 'nl-btn', 'Save &amp; Get Link', 'nl', 'lnk')
     : await saveItem('lnk', { name, amount: amt, currency: cur, note, expires_days }, 'nl-btn', 'Save &amp; Get Link');
   if (!item) return;
-  showCreatedLink(pub ? 'Link ready — it’s on your profile!' : 'Private payment link ready!', name, coUrl(pub ? 'col' : 'lnk', item.id));
+  showCreatedLink(rep ? '🔁 Recurring link ready — every ' + cycleWord(rep) + '!' : pub ? 'Link ready — it’s on your profile!' : 'Private payment link ready!', name, coUrl(type, item.id));
   ['nl-n', 'nl-a', 'nl-no'].forEach(id => { if (g(id)) g(id).value = ''; });
   clearPhoto('nl'); clearShip('nl'); clearFile('nl');
   if (g('nl-pay-box')) g('nl-pay-box').style.display = 'none';
@@ -3306,7 +3330,7 @@ function npHint() {
   const h = g('np-hint'); if (!h) return;
   const hasPlan = (_dash?.items || []).some(i => i.type === 'sub');
   h.innerHTML = g('np-fans').checked && !hasPlan
-    ? '⚠️ You need a subscription plan first, so fans can subscribe. <a href="#" onclick="quickNav(\'p-ns\');return false">Create a plan</a> (e.g. $5 / month).'
+    ? '⚠️ You need a subscription plan first, so fans can subscribe. <a href="#" onclick="openEditProfile();return false">Set your subscription price</a> in Edit Profile (e.g. $5 / month).'
     : (g('np-fans').checked ? 'Subscribers of any of your plans can see it. Others see 🔒 and your plans.' : 'Everyone can see this post.');
 }
 async function createPost() {
@@ -4062,6 +4086,7 @@ function _nsPreviewUnused() {
 
 function nlPreview() {
   feeNote('nl');
+  if (nlRepeat()) { if (g('nl-pay-box')) g('nl-pay-box').style.display = 'none'; return; }
   _showPreview('nl-pay-box', 'nl-pp-container', 'nl-pay-title',
     (document.getElementById('nl-n') || {}).value || '',
     (document.getElementById('nl-a') || {}).value || '',
@@ -4514,6 +4539,18 @@ document.addEventListener('keydown', e => {
       <label>Or pick an emoji</label>
       <div class="ep-emoji-grid" id="ep-emoji-grid"></div>
     </div>
+    <div class="fg ep-sub" style="margin-bottom:.9rem">
+      <label class="ship-toggle"><input type="checkbox" id="ep-fan" onchange="epFanToggle()"><span>⭐ Subscription — fans pay to subscribe to you and see your subscriber-only posts</span></label>
+      <div id="ep-fan-box" style="display:none;margin-top:.5rem">
+        <div class="fg2">
+          <div class="fg"><label>Price</label><input type="number" id="ep-fan-a" min="3" step="0.01" placeholder="5.00"></div>
+          <div class="fg"><label>Every</label><select id="ep-fan-cy"><option value="WEEKLY">week</option><option value="MONTHLY" selected>month</option><option value="QUARTERLY">3 months</option><option value="ANNUALLY">year</option></select></div>
+        </div>
+        <div class="fg"><label>Currency</label><select id="ep-fan-c"><option value="USD">🇺🇸 USD</option><option value="EUR">🇪🇺 EUR</option><option value="GBP">🇬🇧 GBP</option><option value="AUD">🇦🇺 AUD</option><option value="CAD">🇨🇦 CAD</option><option value="SGD">🇸🇬 SGD</option><option value="JPY">🇯🇵 JPY</option><option value="MXN">🇲🇽 MXN</option><option value="HKD">🇭🇰 HKD</option></select></div>
+        <div class="fg"><label>What subscribers get (optional)</label><input type="text" id="ep-fan-d" maxlength="200" placeholder="e.g. All my private sketches and early access"></div>
+        <div class="photo-hint">Changing the price only affects new subscribers — current ones keep the price they signed up at.</div>
+      </div>
+    </div>
     <button class="ba" onclick="saveProfile()" id="ep-save-btn">Save Profile</button>
   </div>
 </div>
@@ -4669,11 +4706,21 @@ function openEditProfile() {
   _epAvatarUrl = currentProfile.avatar_url || null;
   setAvatar(document.getElementById('ep-photo'), _epAvatarUrl, curAv);
   if (document.getElementById('ep-photo-rm')) document.getElementById('ep-photo-rm').style.display = _epAvatarUrl ? '' : 'none';
+  const fp = (_dash?.items || []).find(i => i.type === 'sub' && i.profile_plan && !i.hidden);
+  if (g('ep-fan')) {
+    g('ep-fan').checked = !!fp;
+    g('ep-fan-a').value = fp ? fp.amount : '';
+    g('ep-fan-c').value = fp ? fp.currency : 'USD';
+    g('ep-fan-cy').value = fp ? (fp.cycle || 'MONTHLY') : 'MONTHLY';
+    g('ep-fan-d').value = fp ? (fp.description || '') : '';
+    epFanToggle();
+  }
   document.getElementById('ep-ovl').classList.add('open');
   document.body.style.overflow = 'hidden';
 }
 
 let _epAvatarKey, _epAvatarUrl = null;
+function epFanToggle() { if (g('ep-fan-box')) g('ep-fan-box').style.display = g('ep-fan').checked ? '' : 'none'; }
 function pickAvatarPhoto() {
   const inp = document.createElement('input');
   inp.type = 'file'; inp.accept = 'image/*';
@@ -4728,6 +4775,11 @@ async function saveProfile() {
   if (_epAvatarKey !== undefined) body.avatar_key = _epAvatarKey;
   const un = (g('ep-un')?.value || '').trim().toLowerCase().replace(/^@/, '');
   if (un !== (currentProfile.username || '')) body.username = un || null;
+  if (g('ep-fan')) {
+    const on = g('ep-fan').checked, fa = parseFloat(g('ep-fan-a').value || '0'), fc = g('ep-fan-c').value || 'USD';
+    if (on && (!fa || fa < minPay(fc))) { toast('Enter a subscription price (minimum ' + fmtAmt(minPay(fc), fc) + ')', 'er'); if (btn) { btn.disabled = false; btn.textContent = 'Save Profile'; } g('ep-fan-a').focus(); return; }
+    body.fan_plan = on ? { enabled: true, amount: fa, currency: fc, cycle: g('ep-fan-cy').value, description: g('ep-fan-d').value.trim() } : { enabled: false };
+  }
   const ok = await apiToast('PATCH', '/api/me', body);
 
   if (btn) { btn.disabled = false; btn.textContent = 'Save Profile'; }

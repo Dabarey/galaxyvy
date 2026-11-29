@@ -824,7 +824,7 @@ async function checkCode(env, request) {
 async function visibleItem(env, id, viewer) {
   const i = await env.DB.prepare(
     `SELECT i.id, i.user_id, i.fans_only FROM items i JOIN users u ON u.id = i.user_id
-     WHERE i.id = ? AND i.type IN ('col','lnk') AND i.deleted_at IS NULL AND u.suspended = 0 AND u.deleted_at IS NULL`
+     WHERE i.id = ? AND i.type IN ('col','lnk','sub') AND i.deleted_at IS NULL AND u.suspended = 0 AND u.deleted_at IS NULL`
   ).bind(String(id).slice(0, 64)).first();
   if (!i) throw notFound("Post not found");
   if (i.fans_only && !await canSeeItem(env, viewer, i)) throw forbidden("Subscribe to see this post");
@@ -1446,6 +1446,7 @@ async function startRow(env, request, provider) {
   await guardPayer(env, request);
   const item = await payableItem(env, b.item_id);
   if (item.type !== "sub") throw bad("This link is not a subscription");
+  if (item.hidden) throw bad("This subscription plan is no longer available.", "plan_retired");
   const signedIn = await getSessionUser(env, request);
   const row = {
     id: newId(),
@@ -1830,6 +1831,7 @@ async function ownedKey(env, userId, key, kind, re = MEDIA_KEY_RE) {
 var postImage = (i) => i.image_key && POST_KEY_RE.test(i.image_key) ? `/api/posts/${i.id}/photo` : mediaUrl(i.image_key);
 var FAN_SQL = `SELECT DISTINCT s.owner_id FROM subscriptions s
   WHERE s.owner_id IN (SELECT value FROM json_each(?1))
+    AND EXISTS (SELECT 1 FROM items pi WHERE pi.id = s.item_id AND pi.is_private = 0)
     AND (s.payer_user_id = ?2 OR (?3 = 1 AND s.payer_email = ?4 COLLATE NOCASE))
     AND (s.status IN ('active','past_due') OR (s.status = 'cancelled' AND EXISTS (
       SELECT 1 FROM transactions t WHERE t.subscription_id = s.id AND t.status = 'succeeded'
@@ -1867,9 +1869,9 @@ async function canSeeItem(env, viewer, item) {
 // The seller's plans, for the "Subscribe to see" buttons
 async function plansOf(env, ownerId) {
   const { results } = await env.DB.prepare(
-    "SELECT * FROM items WHERE user_id = ? AND type = 'sub' AND deleted_at IS NULL ORDER BY amount_minor ASC LIMIT 10"
+    "SELECT * FROM items WHERE user_id = ? AND type = 'sub' AND deleted_at IS NULL AND hidden = 0 AND is_private = 0 ORDER BY profile_plan DESC, amount_minor ASC LIMIT 10"
   ).bind(ownerId).all();
-  return results.map((i) => ({ id: i.id, name: i.name, description: i.description, amount: toMajor(i.amount_minor, i.currency), currency: i.currency, cycle: i.cycle }));
+  return results.map((i) => ({ id: i.id, name: i.name, description: i.description, amount: toMajor(i.amount_minor, i.currency), currency: i.currency, cycle: i.cycle, profile_plan: !!i.profile_plan }));
 }
 var PHOTO_HEADERS = (type, etag, priv) => ({
   "Content-Type": type,
@@ -2197,6 +2199,9 @@ var itemView = (i) => ({
   expired: !!(i.expires_at && new Date(i.expires_at) < /* @__PURE__ */ new Date()),
   image: postImage(i),
   is_post: !!i.is_post,
+  profile_plan: !!i.profile_plan,
+  hidden: !!i.hidden,
+  is_private: i.type === "lnk" || !!i.is_private,
   fans_only: !!i.fans_only,
   locked: false,
   ship_required: !!i.ship_required,
@@ -2319,7 +2324,30 @@ async function updateProfile(env, request) {
     if (/UNIQUE/i.test(String(e?.message))) throw bad("That profile link is already taken. Try another.", "username_taken");
     throw e;
   }
-  return json({ ok: true, avatar_url: mediaUrl(avatar_key), username });
+  const plan = b.fan_plan !== void 0 ? await setFanPlan(env, u, b.fan_plan) : void 0;
+  return json({ ok: true, avatar_url: mediaUrl(avatar_key), username, ...plan !== void 0 ? { fan_plan: plan } : {} });
+}
+// The profile's own subscription ("Subscribe" button), edited in Edit Profile.
+// A price change starts a new plan; the old one is hidden so existing subscribers keep their price.
+async function setFanPlan(env, u, fp) {
+  const cur = await env.DB.prepare("SELECT * FROM items WHERE user_id = ? AND type = 'sub' AND profile_plan = 1 AND hidden = 0 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1").bind(u.id).first();
+  const retire = (id) => env.DB.prepare("UPDATE items SET hidden = 1 WHERE id = ?").bind(id).run();
+  if (!fp || !fp.enabled) {
+    if (cur) await retire(cur.id);
+    return null;
+  }
+  const currency = cleanCurrency(fp.currency || cur?.currency || "USD");
+  const cycle = CYCLES2.includes(String(fp.cycle).toUpperCase()) ? String(fp.cycle).toUpperCase() : "MONTHLY";
+  const amount = toMinor(fp.amount, currency);
+  const description = str(fp.description, { max: 500, field: "Subscription description" }) || null;
+  if (cur && cur.amount_minor === amount && cur.currency === currency && cur.cycle === cycle) {
+    if ((cur.description || null) !== description) await env.DB.prepare("UPDATE items SET description = ? WHERE id = ?").bind(description, cur.id).run();
+    return itemView({ ...cur, description });
+  }
+  const name = `${(u.business_name || u.full_name || "My").slice(0, 70)} subscription`;
+  const item = await createItemFor(env, u.id, { type: "sub", name, amount: fp.amount, currency, cycle, description, profile_plan: true }, "web");
+  if (cur) await retire(cur.id);
+  return itemView(item);
 }
 async function createItemFor(env, userId, b, source) {
   await rateLimit(env, `items:${userId}`, 100, 36e5);
@@ -2353,8 +2381,8 @@ async function createItemFor(env, userId, b, source) {
   }
   const id = newId();
   await env.DB.prepare(
-    `INSERT INTO items (id, user_id, type, name, description, note, amount_minor, currency, cycle, custom_amount, expires_at, source, image_key, ship_required, ship_fee_minor, file_key)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    `INSERT INTO items (id, user_id, type, name, description, note, amount_minor, currency, cycle, custom_amount, expires_at, source, image_key, ship_required, ship_fee_minor, file_key, is_private, profile_plan)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
   ).bind(
     id,
     userId,
@@ -2371,7 +2399,9 @@ async function createItemFor(env, userId, b, source) {
     image_key,
     ship_required ? 1 : 0,
     ship_fee,
-    file_key
+    file_key,
+    type === "sub" && b.private ? 1 : 0,
+    type === "sub" && b.profile_plan ? 1 : 0
   ).run();
   return env.DB.prepare("SELECT * FROM items WHERE id = ?").bind(id).first();
 }
@@ -2383,12 +2413,12 @@ async function createPost(env, userId, b) {
   const fans_only = !!b.fans_only;
   const [count, plans, posts] = await env.DB.batch([
     env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ? AND deleted_at IS NULL").bind(userId),
-    env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ? AND type = 'sub' AND deleted_at IS NULL").bind(userId),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ? AND type = 'sub' AND deleted_at IS NULL AND hidden = 0 AND is_private = 0").bind(userId),
     env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ? AND is_post = 1 AND deleted_at IS NULL").bind(userId)
   ]);
   if (count.results[0].n >= MAX_ITEMS_PER_USER) throw bad("You have reached the item limit. Delete some old items first.");
   if (posts.results[0].n >= MAX_POSTS_PER_USER) throw bad(`You can have up to ${MAX_POSTS_PER_USER} posts. Delete an old post to add a new one.`, "post_limit");
-  if (fans_only && !plans.results[0].n) throw bad("Create a subscription plan first, so fans have a way to subscribe.", "no_plan");
+  if (fans_only && !plans.results[0].n) throw bad("Set your subscription price first (Edit Profile → Subscription), so fans have a way to subscribe.", "no_plan");
   const used = await env.DB.prepare("SELECT 1 FROM items WHERE image_key = ?").bind(image_key || "").first();
   if (used) throw bad("That photo is already used in another post. Please upload it again.");
   const id = newId();
@@ -2535,8 +2565,8 @@ var ownerView = (r) => ({
 });
 var OWNER_COLS = `o.business_name AS owner_business, o.full_name AS owner_name, o.avatar AS owner_avatar,
   o.avatar_key AS owner_avatar_key, o.ref_code AS owner_ref, o.username AS owner_username,
-  (SELECT COUNT(*) FROM items WHERE user_id = o.id AND type = 'sub' AND deleted_at IS NULL) AS owner_plans,
-  (SELECT id FROM items WHERE user_id = o.id AND type = 'sub' AND deleted_at IS NULL ORDER BY amount_minor LIMIT 1) AS owner_plan`;
+  (SELECT COUNT(*) FROM items WHERE user_id = o.id AND type = 'sub' AND deleted_at IS NULL AND hidden = 0 AND is_private = 0) AS owner_plans,
+  (SELECT id FROM items WHERE user_id = o.id AND type = 'sub' AND deleted_at IS NULL AND hidden = 0 AND is_private = 0 ORDER BY profile_plan DESC, amount_minor LIMIT 1) AS owner_plan`;
 var postView = (r) => ({ ...itemView(r), source: void 0, note: void 0, owner: ownerView(r) });
 var PAGE = 20;
 async function feed(env, request) {
@@ -2547,7 +2577,7 @@ async function feed(env, request) {
     env.DB.prepare(
       `SELECT i.*, ${OWNER_COLS}
        FROM follows f JOIN items i ON i.user_id = f.following_id JOIN users o ON o.id = i.user_id
-       WHERE f.follower_id = ? AND i.type IN ('col','lnk') AND i.deleted_at IS NULL AND i.created_at < ?
+       WHERE f.follower_id = ? AND (i.type = 'col' OR (i.type = 'sub' AND i.is_private = 0 AND i.hidden = 0 AND i.profile_plan = 0)) AND i.deleted_at IS NULL AND i.created_at < ?
          AND (i.expires_at IS NULL OR i.expires_at > ?) AND o.suspended = 0 AND o.deleted_at IS NULL
        ORDER BY i.created_at DESC LIMIT ?`
     ).bind(u.id, before, nowIso(), PAGE)
@@ -2570,7 +2600,7 @@ async function explore(env, request) {
        FROM items i JOIN users o ON o.id = i.user_id
        LEFT JOIN (SELECT item_id, COUNT(*) AS n FROM transactions WHERE status = 'succeeded' AND created_at > ?1 GROUP BY item_id) s
               ON s.item_id = i.id
-       WHERE i.type = 'col' AND i.image_key IS NOT NULL AND i.deleted_at IS NULL
+       WHERE (i.type = 'col' OR (i.type = 'sub' AND i.is_private = 0 AND i.hidden = 0 AND i.profile_plan = 0)) AND i.image_key IS NOT NULL AND i.deleted_at IS NULL
          AND o.suspended = 0 AND o.deleted_at IS NULL AND i.user_id != ?2
      ) WHERE rn <= 2
      ORDER BY sales DESC, created_at DESC LIMIT ?3 OFFSET ?4`
@@ -2586,7 +2616,7 @@ async function suggested(env, request) {
           ORDER BY created_at DESC LIMIT 1) AS cover_key
      FROM users o
      WHERE o.suspended = 0 AND o.deleted_at IS NULL AND o.id != ?1
-       AND EXISTS (SELECT 1 FROM items WHERE user_id = o.id AND type IN ('col','lnk') AND deleted_at IS NULL)
+       AND EXISTS (SELECT 1 FROM items i WHERE i.user_id = o.id AND (i.type = 'col' OR (i.type = 'sub' AND i.is_private = 0 AND i.hidden = 0 AND i.profile_plan = 0)) AND i.deleted_at IS NULL)
        AND NOT EXISTS (SELECT 1 FROM follows WHERE follower_id = ?1 AND following_id = o.id)
      ORDER BY (cover_key IS NOT NULL) DESC, followers DESC, o.created_at DESC LIMIT 12`
   ).bind(viewer?.id || "").all();
@@ -2637,7 +2667,7 @@ async function publicProfile(env, request, code) {
   const viewer = await getSessionUser(env, request);
   const q = (sql, ...a) => env.DB.prepare(sql).bind(...a);
   const [items, followers, following, isFollowing] = await env.DB.batch([
-    q(`SELECT * FROM items WHERE user_id = ? AND type IN ('col','lnk') AND deleted_at IS NULL
+    q(`SELECT * FROM items i WHERE user_id = ? AND (i.type = 'col' OR (i.type = 'sub' AND i.is_private = 0 AND i.hidden = 0 AND i.profile_plan = 0)) AND deleted_at IS NULL
          AND (expires_at IS NULL OR expires_at > ?) ORDER BY created_at DESC LIMIT 100`, p.id, nowIso()),
     q("SELECT COUNT(*) AS n FROM follows WHERE following_id = ?", p.id),
     q("SELECT COUNT(*) AS n FROM follows WHERE follower_id = ?", p.id),
@@ -3140,7 +3170,7 @@ async function metaFor(env, url) {
           url: `${b}/?pay=${type}:${i.id}`,
           type: "product",
           // Pay links are often private invoices, and expired links are dead ends: keep both out of search
-          noindex: i.type === "lnk" || expired,
+          noindex: i.type === "lnk" || !!i.is_private || !!i.hidden || expired,
           price: i.custom_amount ? null : { amount: toMajor(i.amount_minor, i.currency), currency: i.currency },
           seller
         };
@@ -3246,7 +3276,7 @@ async function sitemap(env, request) {
   const [items, profiles] = await env.DB.batch([
     env.DB.prepare(
       `SELECT i.id, i.type, i.created_at FROM items i JOIN users u ON u.id = i.user_id
-       WHERE i.type IN ('col','sub') AND i.fans_only = 0 AND i.deleted_at IS NULL AND (i.expires_at IS NULL OR i.expires_at > ?)
+       WHERE i.type IN ('col','sub') AND i.fans_only = 0 AND i.is_private = 0 AND i.hidden = 0 AND i.deleted_at IS NULL AND (i.expires_at IS NULL OR i.expires_at > ?)
          AND u.suspended = 0 AND u.deleted_at IS NULL ORDER BY i.created_at DESC LIMIT 20000`
     ).bind(now),
     env.DB.prepare(
