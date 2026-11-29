@@ -285,6 +285,11 @@ tbody tr:hover td{background:var(--bg);}
 .mnb{display:flex;flex-direction:column;align-items:center;gap:2px;padding:.32rem .35rem;border:none;background:none;font-size:.56rem;font-weight:600;color:var(--ink3);cursor:pointer;min-width:45px;transition:color .14s;}
 .mnb.active{color:var(--acc);}
 .mnic{font-size:1.1rem;}
+.fin-menu{display:none;position:fixed;right:.6rem;bottom:calc(4.1rem + env(safe-area-inset-bottom));z-index:450;background:var(--surf,#fff);border:1px solid var(--bord);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:.35rem;min-width:190px;}
+.fin-menu.open{display:block;}
+.fin-menu button{display:flex;align-items:center;gap:.6rem;width:100%;padding:.7rem .8rem;border:none;background:none;border-radius:10px;font-size:.88rem;font-weight:600;color:var(--ink1);cursor:pointer;text-align:left;}
+.fin-menu button:hover,.fin-menu button.on{background:var(--al);color:var(--acc);}
+.fin-menu .fmi{font-size:1.1rem;width:1.4rem;text-align:center;}
 
 /* MISC */
 .mt1{margin-top:.85rem;}.mt2{margin-top:1.4rem;}.mb1{margin-bottom:.85rem;}
@@ -1790,9 +1795,23 @@ async function renderUserDash() {
     <button class="mnb active" id="mn-home" onclick="spMU('p-home','mn-home')"><span class="mnic">🏠</span>Home</button>
     <button class="mnb" id="mn-cols" onclick="spMU('p-cols','mn-cols')"><span class="mnic">📋</span>Collect</button>
     <button class="mnb" id="mn-new" onclick="spMU('p-nc','mn-new')"><span class="mnic">➕</span>New</button>
-    <button class="mnb" id="mn-txn" onclick="spMU('p-txn','mn-txn')"><span class="mnic">💰</span>Payments</button>
-    <button class="mnb" id="mn-wd" onclick="spMU('p-wd','mn-wd')"><span class="mnic">🏦</span>Withdraw</button>
-    <button class="mnb" id="mn-ref" onclick="spMU('p-ref','mn-ref')"><span class="mnic">👥</span>Refer</button>`;
+    <button class="mnb" id="mn-fin" onclick="toggleFinMenu(event)"><span class="mnic">💼</span>Finance</button>`;
+  if (!g('fin-menu')) {
+    const fm = document.createElement('div');
+    fm.id = 'fin-menu'; fm.className = 'fin-menu';
+    fm.innerHTML =
+      '<button data-p="p-txn"><span class="fmi">💰</span>Transactions</button>' +
+      '<button data-p="p-wd"><span class="fmi">🏦</span>Withdraw</button>' +
+      '<button data-p="p-ref"><span class="fmi">👥</span>Referrals</button>';
+    fm.onclick = function(e) {
+      const b = e.target.closest('button[data-p]'); if (!b) return;
+      spMU(b.dataset.p, 'mn-fin');
+      fm.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      closeFinMenu(); window.scrollTo(0, 0);
+    };
+    document.body.appendChild(fm);
+    document.addEventListener('click', function(e) { if (!e.target.closest('#fin-menu') && !e.target.closest('#mn-fin')) closeFinMenu(); });
+  }
 
   await loadUserData();
 }
@@ -3789,7 +3808,10 @@ function spU(id, btn) {
   if (btn) btn.classList.add('active');
   if (id === 'p-api') { loadApiKey(); loadWebhookUrl(); }
 }
+function toggleFinMenu(e) { if (e) e.stopPropagation(); g('fin-menu')?.classList.toggle('open'); }
+function closeFinMenu() { g('fin-menu')?.classList.remove('open'); }
 function spMU(pid, bid) {
+  if (bid !== 'mn-fin') g('fin-menu')?.querySelectorAll('button').forEach(x => x.classList.remove('on'));
   document.querySelectorAll('#dash-dm .panel').forEach(p => p.classList.remove('active'));
   g(pid)?.classList.add('active');
   document.querySelectorAll('.mnb').forEach(b => b.classList.remove('active'));
