@@ -1647,19 +1647,7 @@ async function renderUserDash() {
       <div class="gbox">💰 Available to withdraw: <strong id="wd-avail">…</strong></div>
       <div class="ibox" id="wd-held" style="display:none"></div>
       <div class="wbox hidden" id="wd-warn">⚠️ Insufficient balance to withdraw.</div>
-      <div class="wd-tog">
-        <button class="wd-t active" id="wd-pp-t" onclick="setWd('paypal')">🅿 PayPal <small class="wd-min-pp" style="font-weight:400;font-size:.68rem">min $100</small></button>
-        <button class="wd-t" id="wd-bk-t" onclick="setWd('bank')">🏦 Bank Transfer <small class="wd-min-bk" style="font-weight:400;font-size:.68rem">min $500</small></button>
-      </div>
-      <div class="wds show fs mb1" id="wd-pp-s">
-        <h3>Withdraw to PayPal</h3>
-        <div class="ibox">💡 <span>Minimum <strong class="wd-minv-pp">$100</strong>. No monthly cap. Processed in 5–14 business days.</span></div>
-        <div class="fg"><label>Amount</label><input type="number" id="pp-amt" placeholder="100.00" min="100" step="0.01"></div>
-        <div class="fg"><label>Your PayPal Email</label><input type="email" id="pp-email" placeholder="your@paypal.com"></div>
-        <div class="fg"><label>Notes (optional)</label><textarea id="pp-notes" placeholder="Any extra info"></textarea></div>
-        <button class="ba" id="pp-wd-btn" onclick="submitWd('paypal')">Request PayPal Payout</button>
-      </div>
-      <div class="wds fs mb1" id="wd-bk-s">
+      <div class="wds show fs mb1" id="wd-bk-s">
         <h3>Withdraw to Bank</h3>
         <div class="ibox">🏦 <span>Minimum <strong class="wd-minv-bk">$500</strong>. No monthly cap. International wire transfer.</span></div>
         <div class="fg"><label>Amount</label><input type="number" id="bk-amt" placeholder="500.00" min="500" step="0.01"></div>
@@ -2861,7 +2849,7 @@ async function delItem(_table, id) {
 // ═══════════════════════════════════════════════
 // WITHDRAWAL
 // ═══════════════════════════════════════════════
-let wdMeth = 'paypal';
+let wdMeth = 'bank';
 function setWd(m) {
   wdMeth = m;
   g('wd-pp-t')?.classList.toggle('active', m === 'paypal');
@@ -2917,7 +2905,7 @@ function renderConnect(u) {
   }
   const opts = Object.entries(c.countries).sort((x, y) => x[1].localeCompare(y[1])).map(([k, v]) => '<option value="' + k + '">' + esc(v) + '</option>').join('');
   box.innerHTML = '<div class="fs" style="margin-bottom:.8rem"><h3 style="margin-bottom:.35rem">⚡ Get paid automatically</h3>' +
-    '<div style="font-size:.78rem;color:var(--ink2);line-height:1.5;margin-bottom:.7rem">Connect a free Stripe account and your money is sent to your bank automatically — no withdrawal requests. Available if you live in the US, UK, Canada, the EU/EEA or Switzerland. Everyone else can withdraw with PayPal or bank transfer below.</div>' +
+    '<div style="font-size:.78rem;color:var(--ink2);line-height:1.5;margin-bottom:.7rem">Connect a free Stripe account and your money is sent to your bank automatically — no withdrawal requests. Available if you live in the US, UK, Canada, the EU/EEA or Switzerland. Everyone else can withdraw by bank transfer below.</div>' +
     '<div class="fg" style="max-width:280px"><label>Where do you live?</label><select id="cn-country"><option value="">Choose your country…</option>' + opts + '</select></div>' +
     '<button class="ba" id="cn-btn" onclick="startConnect()"' + (u.email_verified ? '' : ' disabled') + '>Set up automatic payouts</button>' +
     (u.email_verified ? '' : '<div style="font-size:.75rem;color:var(--ink3);margin-top:.4rem">Confirm your email address first.</div>') + '</div>';
@@ -4241,9 +4229,9 @@ else boot();
     <h2>Getting paid</h2>
     <details><summary>How much does GalaxyVy cost?</summary><p>Joining is free and there are no monthly fees. When you get paid, GalaxyVy keeps <span class="fee-pct">19%</span> of each payment (including any shipping) and you keep the rest. Card and PayPal processing are included.</p></details>
     <details><summary>Why can't I withdraw a payment straight away?</summary><p>New payments are held for 7 days (14 days for accounts younger than 30 days) before you can withdraw them. Buyers can dispute card payments, so the hold makes sure refunds and chargebacks can be covered. Your dashboard shows how much is on hold and when it becomes available.</p></details>
-    <details><summary>Can I get paid automatically?</summary><p>Yes, if you live in the US, UK, Canada, the EU/EEA or Switzerland. On the Withdraw page tap <b>Set up automatic payouts</b> and connect a free Stripe account (your ID and bank details). After that, money that has passed the payment hold is sent to your Stripe account automatically, and Stripe pays it into your bank. Sellers in other countries withdraw with PayPal or bank transfer.</p></details>
+    <details><summary>Can I get paid automatically?</summary><p>Yes, if you live in the US, UK, Canada, the EU/EEA or Switzerland. On the Withdraw page tap <b>Set up automatic payouts</b> and connect a free Stripe account (your ID and bank details). After that, money that has passed the payment hold is sent to your Stripe account automatically, and Stripe pays it into your bank. Sellers in other countries withdraw by bank transfer.</p></details>
     <details><summary>Why do I need to verify my identity?</summary><p>Before your first withdrawal we ask for a photo of your passport, national ID card or driving licence and a quick selfie. It takes about 2 minutes, you only do it once, and it protects you and your buyers from fraud. Verification is done by Stripe — GalaxyVy never sees or stores your documents, only whether the check passed.</p></details>
-    <details><summary>How do withdrawals work?</summary><p>Go to Withdraw, choose PayPal (minimum $100) or bank transfer (minimum $500), and send the request. We review it and send the money within 5–14 business days. You'll get an email when it's approved and when it's paid. Confirm your email address before your first withdrawal.</p></details>
+    <details><summary>How do withdrawals work?</summary><p>Go to Withdraw, enter your bank details and the amount (minimum $500), and send the request. We review it and send the money within 5–14 business days. You'll get an email when it's approved and when it's paid. Confirm your email address before your first withdrawal.</p></details>
     <details><summary>What's the smallest payment?</summary><p>$3 (or the same amount in other currencies; ¥300 for yen). The largest single payment is $10,000.</p></details>
     <details><summary>Which currencies can I charge in?</summary><p>USD, EUR, GBP, AUD, CAD, SGD, JPY, MXN and HKD. Buyers pay in the currency you choose and you're paid out in that currency.</p></details>
 
@@ -4363,7 +4351,7 @@ else boot();
     <p>GalaxyVy operates a referral programme that pays a 1% commission on the gross value of payments collected by users you refer. Commissions are credited to your GalaxyVy balance automatically. GalaxyVy reserves the right to modify, suspend, or discontinue the referral programme at any time with reasonable notice. Abuse of the referral system — including creating fake accounts or self-referrals — will result in immediate account suspension and forfeiture of all commissions.</p>
 
     <h2>7. Withdrawals</h2>
-    <p>New payments are held for a safety period (normally 7 days, 14 days for new accounts) before they can be withdrawn, so refunds and chargebacks can be covered. Withdrawal requests are processed within 5–14 business days. Minimum withdrawal amounts apply: $100 for PayPal and $500 for bank transfers. GalaxyVy is not responsible for delays caused by third-party payment providers. Withdrawals to incorrect destinations provided by the user cannot be reversed.</p>
+    <p>New payments are held for a safety period (normally 7 days, 14 days for new accounts) before they can be withdrawn, so refunds and chargebacks can be covered. Withdrawal requests are processed within 5–14 business days. A minimum withdrawal amount of $500 applies to bank transfers. GalaxyVy is not responsible for delays caused by third-party payment providers. Withdrawals to incorrect destinations provided by the user cannot be reversed.</p>
 
     <h2>8. Prohibited Activities</h2>
     <ul>

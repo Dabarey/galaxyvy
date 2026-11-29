@@ -2443,8 +2443,9 @@ async function requestWithdrawal(env, request, ctx) {
   await rateLimit(env, `wd:${u.id}`, 5, 36e5);
   const b = await readJson(request);
   const currency = cleanCurrency(b.currency);
-  const method = b.method === "bank" ? "bank" : b.method === "paypal" ? "paypal" : null;
-  if (!method) throw bad("Choose PayPal or bank transfer");
+  // PayPal withdrawals are switched off; bank transfer (and automatic Stripe payouts) only
+  const method = b.method === "bank" ? "bank" : null;
+  if (!method) throw bad(b.method === "paypal" ? "PayPal withdrawals are no longer available. Please withdraw by bank transfer." : "Choose bank transfer");
   const amount = toMinor(b.amount, currency);
   const min = minWithdraw(env, method, currency);
   if (amount < toMinor(min, currency)) throw bad(`Minimum for ${method === "paypal" ? "PayPal" : "bank"} is ${min} ${currency}`);
