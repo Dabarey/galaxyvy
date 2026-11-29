@@ -2043,7 +2043,8 @@ async function connectStatus(env, request) {
 }
 async function connectStart(env, request) {
   const u = await requireUser(env, request);
-  if (!connectOn(env)) throw new HttpError(503, "Automatic payouts aren't available yet.", "connect_off");
+  // Admins can try it while it's switched off, to check the Stripe setup
+  if (!connectOn(env) && !isAdmin(env, u)) throw new HttpError(503, "Automatic payouts aren't available yet.", "connect_off");
   if (!u.email_verified) throw forbidden("Confirm your email address first. Check your inbox for the link.");
   await rateLimit(env, `connect:${u.id}`, 10, 864e5);
   const b = await readJson(request);
