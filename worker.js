@@ -3099,6 +3099,56 @@ function tags(m) {
   }
   return t.join("\n");
 }
+// Standalone /privacy and /terms pages (plain HTML, readable without JavaScript, e.g. by Google's OAuth review)
+var POLICY_PATH = /^\/(privacy|terms)(?:-policy|-of-service)?(?:\.html)?\/?$/i;
+async function policyPage(env, request, kind) {
+  const url = new URL(request.url);
+  const asset = await env.ASSETS.fetch(new Request(new URL("/", url), { method: "GET", headers: request.headers }));
+  const src = await asset.text();
+  const at = src.indexOf(`<div class="pol-page" id="pol-${kind}">`);
+  const c0 = at < 0 ? -1 : src.indexOf('<div class="pol-content">', at);
+  const c1 = c0 < 0 ? -1 : src.indexOf('<div class="pol-footer">', c0);
+  if (c1 < 0) return env.ASSETS.fetch(request);
+  const body = src.slice(c0, c1).replace(/\son\w+="[^"]*"/g, "");
+  const title = kind === "privacy" ? "Privacy Policy" : "Terms of Service";
+  const home = base(env, url);
+  const html = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title} – GalaxyVy</title>
+<meta name="description" content="GalaxyVy ${title}: how GalaxyVy (galaxyvy.com) works and handles your data.">
+<link rel="canonical" href="${home}/${kind}">
+<link rel="icon" href="/favicon-32.png">
+<style>
+:root{--bg:#fff;--ink1:#111827;--ink2:#374151;--ink3:#6b7280;--acc:#2563eb;--bord:#e5e7eb;--al:#eff6ff}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--ink1:#f3f4f6;--ink2:#d1d5db;--ink3:#9ca3af;--acc:#60a5fa;--bord:#262a33;--al:#172033}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;background:var(--bg);color:var(--ink2)}
+a{color:var(--acc)}
+.pol-nav{display:flex;align-items:center;gap:1rem;padding:.9rem 1.3rem;border-bottom:1px solid var(--bord)}
+.pol-nav a.logo{font-weight:800;letter-spacing:-.03em;color:var(--ink1);text-decoration:none;margin-right:auto}
+.pol-nav span{font-size:.8rem;color:var(--ink3)}
+.pol-content{max-width:740px;margin:0 auto;padding:2rem 1.4rem 4rem}
+.pol-content h1{font-size:1.7rem;font-weight:800;letter-spacing:-.04em;color:var(--ink1);margin-bottom:.3rem}
+.pol-content .pol-eff{font-size:.8rem;color:var(--ink3);margin-bottom:2rem;padding-bottom:1.1rem;border-bottom:1px solid var(--bord)}
+.pol-content h2{font-size:.8rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--acc);margin:1.8rem 0 .5rem}
+.pol-content p,.pol-content li{font-size:.95rem;line-height:1.75;margin-bottom:.5rem}
+.pol-content ul{padding-left:1.3rem;margin-bottom:.7rem}
+.pol-content strong{color:var(--ink1)}
+footer{text-align:center;padding:1.4rem;font-size:.8rem;color:var(--ink3);border-top:1px solid var(--bord)}
+footer a{margin:0 .5rem;color:var(--ink3)}
+</style></head><body>
+<nav class="pol-nav"><a class="logo" href="/">GalaxyVy</a><span>${title}</span></nav>
+${body}
+<footer>© ${(/* @__PURE__ */ new Date()).getUTCFullYear()} GalaxyVy <a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/">Back to GalaxyVy</a></footer>
+</body></html>`;
+  return new Response(request.method === "HEAD" ? null : html, { headers: {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "public, max-age=300",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Content-Security-Policy": "default-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'none'; frame-ancestors 'none'"
+  } });
+}
 async function page(env, request) {
   const url = new URL(request.url);
   const asset = await env.ASSETS.fetch(new Request(new URL("/", url), request));
@@ -3375,6 +3425,7 @@ var index_default = {
     if (request.method === "GET" || request.method === "HEAD") {
       try {
         if (p === "/offline") return env.ASSETS.fetch(request);
+        { const pm = POLICY_PATH.exec(p); if (pm) return await policyPage(env, request, pm[1].toLowerCase()); }
         if (p === "/" || p === "/index.html" || PAGE_PATH.test(p)) return await page(env, request);
         if (p === "/robots.txt") return robots(env, request);
         if (p === "/sitemap.xml") return await sitemap(env, request);
