@@ -808,6 +808,9 @@ tbody tr:hover td{background:var(--bg);}
 .acct-row{display:flex;align-items:center;justify-content:space-between;gap:.6rem;font-size:.8rem;}
 .danger-sec{border-color:rgba(220,38,38,.35);}
 .btn-danger{background:var(--red);color:#fff;border:none;border-radius:8px;padding:.55rem 1rem;font-weight:600;font-size:.78rem;cursor:pointer;}
+.emb-sts{display:flex;gap:.5rem;flex-wrap:wrap}.emb-sts label{text-transform:none;letter-spacing:0;font-weight:500;display:flex;align-items:center;gap:.35rem;font-size:.82rem;cursor:pointer;padding:.35rem .55rem;border:1px solid var(--line,#e5e7eb);border-radius:999px}.emb-sts input{display:none}.emb-sts span{width:16px;height:16px;border-radius:50%;display:inline-block}.emb-sts label:has(input:checked){border-color:#2563eb;box-shadow:0 0 0 2px rgba(37,99,235,.2)}
+.emb-prev{background:#f3f4f6;border-radius:12px;padding:1.4rem;text-align:center;margin:.3rem 0 .9rem}
+.emb-help{margin-top:.9rem;font-size:.8rem;color:var(--ink2)}.emb-help summary{cursor:pointer;font-weight:600}.emb-help p{margin:.45rem 0}
 </style>
 </head>
 <body>
@@ -2341,6 +2344,49 @@ function openShare(url, text, title) {
   document.body.style.overflow = 'hidden';
 }
 function closeShare() { g('sh-ovl').classList.remove('open'); document.body.style.overflow = ''; }
+// ── "Pay with GalaxyVy" button code for any website (Shopify, Wix, WordPress…). Plain HTML, no script, so site builders keep it.
+const EMB_STYLES = { blue: ['#2563eb', '#fff'], black: ['#111827', '#fff'], purple: ['#7c3aed', '#fff'], white: ['#fff', '#111827'] };
+let _emb = null;
+function embedUrl(it) { return 'https://galaxyvy.com/?pay=' + it.type + ':' + it.id; }
+function embedLabel(it, kind) {
+  const price = it.custom ? '' : fmtAmt(it.amount, it.currency);
+  if (it.type === 'sub') return kind === 'short' ? 'Subscribe' : 'Subscribe' + (price ? ' · ' + price : '');
+  if (kind === 'short') return 'Buy now';
+  if (kind === 'card') return 'Pay with card' + (price ? ' · ' + price : '');
+  return price ? 'Pay ' + price + ' with GalaxyVy' : 'Pay with GalaxyVy';
+}
+function embedHtml(it, style, kind) {
+  const c = EMB_STYLES[style] || EMB_STYLES.blue;
+  const border = style === 'white' ? '1px solid #d1d5db' : '0';
+  const esc2 = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return '<a href="' + esc2(embedUrl(it)) + '" target="_blank" rel="noopener" style="display:inline-block;background:' + c[0] + ';color:' + c[1] +
+    ';border:' + border + ';border-radius:10px;padding:14px 26px;font:600 16px/1.2 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;text-decoration:none;text-align:center">' +
+    esc2(embedLabel(it, kind)) + '</a>';
+}
+function renderEmbed() {
+  if (!_emb) return;
+  const style = (document.querySelector('input[name="emb-st"]:checked') || {}).value || 'blue';
+  const kind = g('emb-kind').value;
+  const html = embedHtml(_emb, style, kind);
+  g('emb-prev').innerHTML = html;
+  g('emb-prev').querySelector('a')?.addEventListener('click', function(e) { e.preventDefault(); });
+  g('emb-code').value = html;
+  g('emb-copy').textContent = 'Copy code';
+}
+function openEmbed(it) {
+  _emb = it;
+  g('emb-name').textContent = it.name + (it.custom ? '' : ' — ' + fmtAmt(it.amount, it.currency));
+  g('emb-kind').innerHTML = (it.type === 'sub' ? [['full', embedLabel(it, 'full')], ['short', 'Subscribe']] : [['full', embedLabel(it, 'full')], ['card', embedLabel(it, 'card')], ['short', 'Buy now']])
+    .map(([v, t]) => '<option value="' + v + '">' + esc(t) + '</option>').join('');
+  renderEmbed();
+  g('emb-ovl').classList.add('open'); document.body.style.overflow = 'hidden';
+}
+function closeEmbed() { g('emb-ovl').classList.remove('open'); document.body.style.overflow = ''; }
+async function copyEmbed() {
+  const v = g('emb-code').value;
+  try { await navigator.clipboard.writeText(v); } catch (e) { g('emb-code').select(); document.execCommand('copy'); }
+  g('emb-copy').textContent = 'Copied ✓'; toast('Button code copied ✓', 'ok');
+}
 // ── Report a post or profile
 const REPORT_REASONS = [['spam','Spam or misleading'],['scam','Scam or fraud'],['nudity','Nudity or sexual content'],['underage','Involves a minor'],['violence','Violence or threats'],['hate','Hate or harassment'],['copyright','Stolen content / copyright'],['illegal','Illegal goods or services'],['other','Something else']];
 let _report = null;
@@ -2517,6 +2563,7 @@ function cardActions(type, it, payLabel, table) {
         <button class="bxs bl" data-act="pay" data-key="${esc(key)}">${payLabel}</button>
         <button class="bxs" data-act="share" data-key="${esc(key)}">Share</button>
         <button class="bxs" data-act="qr" data-key="${esc(key)}">QR</button>
+        <button class="bxs" data-act="embed" data-key="${esc(key)}" title="Button code for your website">🌐 Website</button>
         <button class="bxs rd" data-act="del" data-table="${table}" data-id="${esc(it.id)}">Delete</button>
       </div>`;
 }
@@ -2548,6 +2595,8 @@ document.addEventListener('click', function(e) {
     if (it.custom || it.type === 'sub') window.open(coUrl(it.type, it.id), '_blank'); else openPay(it);
   } else if (act === 'qr') {
     const it = _items[b.dataset.key]; if (it) showQR(coUrl(it.type, it.id), it.name);
+  } else if (act === 'embed') {
+    const it = _items[b.dataset.key]; if (it) openEmbed(it);
   } else if (act === 'del') {
     delItem(b.dataset.table, b.dataset.id);
   }
@@ -4626,6 +4675,32 @@ document.addEventListener('keydown', e => {
       <button onclick="shareNative()"><span>↗</span>More</button>
     </div>
     <button class="sh-report" id="sh-report" hidden onclick="closeShare();openReport(_share.report)">⚑ Report this profile</button>
+  </div>
+</div>
+
+<!-- ══ WEBSITE BUTTON CODE ══ -->
+<div class="ep-ovl" id="emb-ovl" onclick="if(event.target===this)closeEmbed()">
+  <div class="ep-box">
+    <div class="ep-title">&lt;/&gt; Button for your website</div>
+    <div class="photo-hint" id="emb-name" style="margin-bottom:.7rem"></div>
+    <div class="fg"><label>Button text</label><select id="emb-kind" onchange="renderEmbed()"></select></div>
+    <div class="fg"><label>Colour</label>
+      <div class="emb-sts">
+        <label><input type="radio" name="emb-st" value="blue" checked onchange="renderEmbed()"><span style="background:#2563eb"></span>Blue</label>
+        <label><input type="radio" name="emb-st" value="black" onchange="renderEmbed()"><span style="background:#111827"></span>Black</label>
+        <label><input type="radio" name="emb-st" value="purple" onchange="renderEmbed()"><span style="background:#7c3aed"></span>Purple</label>
+        <label><input type="radio" name="emb-st" value="white" onchange="renderEmbed()"><span style="background:#fff;border:1px solid #d1d5db"></span>White</label>
+      </div>
+    </div>
+    <div class="emb-prev" id="emb-prev"></div>
+    <div class="fg"><label>Code to paste</label><textarea id="emb-code" readonly rows="4" style="font:12px/1.4 ui-monospace,Menlo,monospace"></textarea></div>
+    <button class="ba" id="emb-copy" onclick="copyEmbed()" style="width:100%">Copy code</button>
+    <details class="emb-help"><summary>Where do I paste it?</summary>
+      <p><b>Shopify:</b> Products → open a product → in the description click <b>Show HTML</b> (the &lt;&gt; icon) → paste → Save. Or Online Store → Pages.</p>
+      <p><b>Wix:</b> Add → Embed code → Embed HTML → paste.</p>
+      <p><b>WordPress:</b> add a <b>Custom HTML</b> block → paste.</p>
+      <p><b>Anywhere else:</b> any place that accepts HTML. Buyers tap the button and pay on your GalaxyVy page; the sale shows in your dashboard as usual.</p>
+    </details>
   </div>
 </div>
 
