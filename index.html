@@ -2691,14 +2691,27 @@ function shipCell(t) {
     <button class="bxs ship-btn" data-act="ship" data-id="${esc(t.id)}">${done ? 'Edit tracking' : 'Mark shipped'}</button>`;
 }
 // Seller marks an order shipped; the buyer gets an email with the courier and tracking number
-async function markShipped(id) {
+let _shipId = null;
+function markShipped(id) {
   const t = (_dash?.transactions || []).find(x => x.id === id);
-  const carrier = prompt('Courier (e.g. DHL, Pronto, Sri Lanka Post) — optional:', t?.ship_carrier || '');
-  if (carrier === null) return;
-  const tracking = prompt('Tracking number — optional:', t?.ship_tracking || '');
-  if (tracking === null) return;
-  const d = await apiToast('POST', '/api/transactions/' + encodeURIComponent(id) + '/ship', { carrier, tracking });
-  if (!d) return;
+  _shipId = id;
+  g('sp-who').textContent = t ? (t.description || '') + (t.payer_name ? ' · ' + t.payer_name : '') : '';
+  g('sp-carrier').value = t?.ship_carrier || ''; g('sp-tracking').value = t?.ship_tracking || ''; g('sp-link').value = '';
+  spHint();
+  g('sp-send').disabled = false; g('sp-send').textContent = 'Mark shipped & email buyer';
+  g('sp-ovl').classList.add('open'); document.body.style.overflow = 'hidden';
+}
+function closeShip() { g('sp-ovl').classList.remove('open'); document.body.style.overflow = ''; }
+function spHint() {
+  const c = g('sp-carrier').value.trim(), h = g('sp-hint');
+  h.textContent = /koombiyo/i.test(c) ? 'The buyer gets a "Track on Koombiyo" button and is told to enter the waybill number and their phone number there.'
+    : 'The buyer gets a "Track your parcel" button. If your courier sent you a tracking link, paste it below and the button opens exactly that.';
+}
+async function sendShipped() {
+  const b = g('sp-send'); b.disabled = true; b.textContent = 'Saving…';
+  const d = await apiToast('POST', '/api/transactions/' + encodeURIComponent(_shipId) + '/ship', { carrier: g('sp-carrier').value.trim(), tracking: g('sp-tracking').value.trim(), tracking_url: g('sp-link').value.trim() });
+  if (!d) { b.disabled = false; b.textContent = 'Mark shipped & email buyer'; return; }
+  closeShip();
   toast(d.emailed ? 'Marked as shipped — the buyer was emailed ✓' : 'Marked as shipped ✓ (buyer gave no email)', 'ok');
   await loadUserData();
 }
@@ -4740,6 +4753,20 @@ document.addEventListener('keydown', e => {
       <button onclick="shareNative()"><span>↗</span>More</button>
     </div>
     <button class="sh-report" id="sh-report" hidden onclick="closeShare();openReport(_share.report)">⚑ Report this profile</button>
+  </div>
+</div>
+
+<!-- ══ MARK SHIPPED ══ -->
+<div class="ep-ovl" id="sp-ovl" onclick="if(event.target===this)closeShip()">
+  <div class="ep-box">
+    <div class="ep-title">📦 Mark as shipped</div>
+    <div class="photo-hint" id="sp-who" style="margin-bottom:.7rem"></div>
+    <div class="fg"><label>Courier</label><input type="text" id="sp-carrier" list="sp-couriers" maxlength="60" placeholder="e.g. Koombiyo, Domex, DHL" oninput="spHint()">
+      <datalist id="sp-couriers"><option value="Koombiyo"><option value="Domex"><option value="Pronto"><option value="Prompt Xpress"><option value="Citypak"><option value="Sri Lanka Post"><option value="DHL"><option value="FedEx"><option value="UPS"><option value="Aramex"></datalist></div>
+    <div class="fg"><label>Tracking / waybill number (optional)</label><input type="text" id="sp-tracking" maxlength="100" placeholder="e.g. KB123456789"></div>
+    <div class="fg"><label>Tracking link from your courier (optional)</label><input type="url" id="sp-link" maxlength="500" placeholder="https://…" inputmode="url"></div>
+    <div class="photo-hint" id="sp-hint" style="margin-bottom:.9rem"></div>
+    <button class="ba" id="sp-send" onclick="sendShipped()" style="width:100%">Mark shipped &amp; email buyer</button>
   </div>
 </div>
 

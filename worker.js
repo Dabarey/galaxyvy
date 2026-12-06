@@ -332,21 +332,34 @@ function saleAlertEmail(env, { to, description, grossMinor, netMinor, currency, 
 }
 // Universal tracker (works for most couriers worldwide, free): the buyer taps once instead of finding the courier's site
 var trackingUrl = (tracking) => `https://t.17track.net/en#nums=${encodeURIComponent(String(tracking).trim())}`;
-function shippedEmail(env, { to, business, description, carrier, tracking, shipping }) {
-  const track = tracking ? trackingUrl(tracking) : null;
+// Local couriers the universal tracker does not cover: send the buyer to the courier's own site with what to type there
+var LOCAL_COURIERS = [
+  { re: /koombiyo/i, name: "Koombiyo", site: "https://koombiyodelivery.lk", howto: (n) => `On Koombiyo's website, enter waybill ${n} and the phone number you gave at checkout.` }
+];
+function trackingFor(carrier, tracking, link) {
+  if (link) return { url: link, label: "Track your parcel", note: null };
+  if (!tracking) return null;
+  const local = carrier && LOCAL_COURIERS.find((c) => c.re.test(carrier));
+  if (local) return { url: local.site, label: `Track on ${local.name}`, note: local.howto(tracking) };
+  return { url: trackingUrl(tracking), label: "Track your parcel", note: carrier ? `If tracking doesn't show yet, check ${carrier}'s website with this number.` : null };
+}
+function shippedEmail(env, { to, business, description, carrier, tracking, trackingLink, shipping }) {
+  const tr = trackingFor(carrier, tracking, trackingLink);
+  const track = tr && tr.url;
   const lines = [
     `Good news \u2014 ${business} has shipped your order${description ? ` (${description})` : ""}.`,
     "",
     ...carrier ? [`Courier: ${carrier}`] : [],
-    ...tracking ? [`Tracking number: ${tracking}`, `Track your parcel: ${track}`] : [],
+    ...tracking ? [`Tracking number: ${tracking}`] : [],
+    ...tr ? [`${tr.label}: ${track}`, ...tr.note ? [tr.note] : []] : [],
     ...shipping ? ["", "Delivering to:", shippingText(shipping)] : []
   ];
-  const info = lines.filter((l) => !l.startsWith("Track your parcel:"));
+  const info = lines.filter((l) => !(tr && (l.startsWith(tr.label + ":") || l === tr.note)));
   return sendEmail(env, {
     to,
     subject: `\u{1F4E6} Your order from ${business} has shipped`,
     text: lines.join("\n"),
-    html: `<div style="font-family:system-ui,sans-serif;max-width:480px;line-height:1.55">${info.map((l) => l ? escHtml(l).replace(/\n/g, "<br>") : "").join("<br>")}${track ? `<p style="margin:16px 0"><a href="${escHtml(track)}" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:700">\u{1F4CD} Track your parcel</a></p><p style="font-size:12px;color:#777">Tracking can take a day to show after the courier collects the parcel.</p>` : ""}</div>`
+    html: `<div style="font-family:system-ui,sans-serif;max-width:480px;line-height:1.55">${info.map((l) => l ? escHtml(l).replace(/\n/g, "<br>") : "").join("<br>")}${track ? `<p style="margin:16px 0"><a href="${escHtml(track)}" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:700">\u{1F4CD} ${escHtml(tr.label)}</a></p>${tr.note ? `<p style="font-size:14px">${escHtml(tr.note)}</p>` : ""}<p style="font-size:12px;color:#777">Tracking can take a day to show after the courier collects the parcel.</p>` : ""}</div>`
   });
 }
 
@@ -2306,6 +2319,12 @@ async function markShipped(env, request, txnId, ctx) {
   const b = await readJson(request);
   const carrier = str(b.carrier, { max: 60, field: "Courier" }) || null;
   const tracking = str(b.tracking, { max: 100, field: "Tracking number" }) || null;
+  let trackingLink = str(b.tracking_url, { max: 500, field: "Tracking link" }) || null;
+  if (trackingLink) {
+    let ok = false;
+    try { const lu = new URL(trackingLink); ok = lu.protocol === "https:" && !!lu.hostname && !lu.username && !lu.password; } catch {}
+    if (!ok) throw bad("The tracking link must be a full web address starting with https://");
+  }
   const r = await env.DB.prepare(
     `UPDATE transactions SET ship_status = 'shipped', ship_carrier = ?, ship_tracking = ?, shipped_at = COALESCE(shipped_at, ?)
      WHERE id = ? AND owner_id = ? AND ship_status IS NOT NULL`
@@ -2318,6 +2337,7 @@ async function markShipped(env, request, txnId, ctx) {
     description: t.description,
     carrier,
     tracking,
+    trackingLink,
     shipping: t.ship_json ? JSON.parse(t.ship_json) : null
   }));
   return json({ ok: true, transaction: txnView(t), emailed: !!t.payer_email });
