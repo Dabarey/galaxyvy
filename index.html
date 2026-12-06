@@ -1300,9 +1300,13 @@ function showView(id) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   g('view-' + id)?.classList.add('active');
 }
+// GalaxyVy logo: back to the start. Logged in = dashboard home; otherwise the landing page.
+// From a profile, checkout or any other address, load the main page so the URL (and refresh) is right too.
+const atRoot = () => (location.pathname === '/' || location.pathname === '/index.html') && !location.search;
 function goHome() {
-  if (currentUser) { showView('dash'); }
-  else showView('landing');
+  if (!atRoot()) { location.href = '/'; return; }
+  if (currentUser) dashHome();
+  else { showView('landing'); window.scrollTo(0, 0); }
 }
 function openMyProfile() {
   if (!currentProfile || isAdmin) return;
@@ -4281,6 +4285,7 @@ async function loadAdminStats() {
 // ═══════════════════════════════════════════════
 // Top "Dashboard" button: open the dashboard on its Home page (admins: their first page)
 function dashHome() {
+  if (!atRoot()) { location.href = '/'; return; }
   showView('dash');
   if (!g('p-home')) return;
   spU('p-home', document.querySelector(`#dash-sb .sbb[onclick*="'p-home'"]`));
