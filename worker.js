@@ -231,12 +231,21 @@ ${text}`);
       headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({ from: env.EMAIL_FROM || "GalaxyVy <noreply@example.com>", to: [to], subject, text, html, ...env.EMAIL_REPLY_TO ? { reply_to: env.EMAIL_REPLY_TO } : {} })
     });
-    if (!res.ok) console.error("Resend error", res.status, await res.text());
+    const errText = res.ok ? null : (await res.text()).slice(0, 300);
+    if (!res.ok) console.error("Resend error", res.status, errText);
+    await logEmail(env, to, subject, res.ok, res.status, errText);
     return res.ok;
   } catch (e) {
     console.error("Email failed", e);
+    await logEmail(env, to, subject, false, 0, String(e?.message || e).slice(0, 300));
     return false;
   }
+}
+var maskEmail = (e) => String(e || "").replace(/^(.{0,2})[^@]*@/, "$1***@");
+async function logEmail(env, to, subject, ok, status, error) {
+  try {
+    await env.DB.prepare("INSERT INTO email_log (to_masked, subject, ok, status, error) VALUES (?,?,?,?,?)").bind(maskEmail(to), String(subject || "").slice(0, 150), ok ? 1 : 0, status || null, error).run();
+  } catch {}
 }
 function linkEmail(env, to, subject, intro, buttonText, url) {
   return sendEmail(env, {
@@ -3699,7 +3708,8 @@ var _sched = {
           env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(now),
           env.DB.prepare("DELETE FROM auth_tokens WHERE expires_at < ?").bind(now - 864e5),
           env.DB.prepare("DELETE FROM rate_limits WHERE window_start < ?").bind(now - 864e5),
-          env.DB.prepare("DELETE FROM orders WHERE status = 'created' AND created_at < ?").bind(new Date(now - 30 * 864e5).toISOString())
+          env.DB.prepare("DELETE FROM orders WHERE status = 'created' AND created_at < ?").bind(new Date(now - 30 * 864e5).toISOString()),
+          env.DB.prepare("DELETE FROM email_log WHERE at < ?").bind(new Date(now - 30 * 864e5).toISOString())
         ]);
       });
     })());
