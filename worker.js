@@ -82,7 +82,11 @@ async function pbkdf2(password, salt, iterations) {
   const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
   return new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, 256));
 }
-var CURRENCIES = ["USD", "EUR", "GBP", "AUD", "CAD", "SGD", "JPY", "MXN", "HKD"];
+var CURRENCIES = ["USD", "EUR", "GBP", "AUD", "CAD", "SGD", "JPY", "MXN", "HKD", "LKR", "INR", "AED", "NZD", "ZAR", "PHP", "MYR", "THB", "CHF", "SEK", "NOK", "DKK", "PLN"];
+// Roughly how many units make one US dollar, so minimums and limits mean about the same everywhere
+// (e.g. the $3 minimum is Rs 900 in LKR). Currencies left out count as 1:1, as they always have.
+var CUR_SCALE = { JPY: 100, LKR: 300, INR: 80, AED: 4, NZD: 2, ZAR: 20, PHP: 60, MYR: 5, THB: 35, SEK: 10, NOK: 10, DKK: 7, PLN: 4 };
+var curScale = (c) => CUR_SCALE[c] || 1;
 var ZERO_DECIMAL = ["JPY"];
 var isZeroDecimal = (c) => ZERO_DECIMAL.includes(c);
 var minorFactor = (c) => isZeroDecimal(c) ? 1 : 100;
@@ -171,7 +175,8 @@ function cleanShipping(raw) {
   return out;
 }
 var shippingText = (s) => s ? [s.name, s.phone, s.line1, s.line2, [s.city, s.region, s.postal].filter(Boolean).join(", "), s.country].filter(Boolean).join("\n") : "";
-var minPaymentMinor = (env, currency) => toMinor(parseFloat(env.MIN_PAYMENT || "3") * (isZeroDecimal(currency) ? 100 : 1), currency);
+var minPaymentMinor = (env, currency) => toMinor(parseFloat(env.MIN_PAYMENT || "3") * curScale(currency), currency);
+var maxPaymentMinor = (env, currency) => toMinor(parseFloat(env.MAX_PAYMENT || "10000") * curScale(currency), currency);
 
 // src/human.js
 var COOKIE = "vy_human";
@@ -966,7 +971,7 @@ function priceFor(env, item, requested) {
   if (requested == null || requested === "") throw bad("Enter an amount");
   const minor = toMinor(requested, item.currency);
   const min = minPaymentMinor(env, item.currency);
-  const max = toMinor(parseFloat(env.MAX_PAYMENT || "10000"), item.currency);
+  const max = maxPaymentMinor(env, item.currency);
   if (minor < min) throw bad(`Minimum amount is ${majorString(min, item.currency)} ${item.currency}`);
   if (minor > max) throw bad(`Maximum amount is ${majorString(max, item.currency)} ${item.currency}`);
   return minor;
@@ -1864,7 +1869,7 @@ async function decideSellerRequest(env, request, id, ctx) {
   }));
   return json({ ok: true, status: approve ? "approved" : "rejected" });
 }
-var minAutoPayout = (env, currency) => toMinor(parseFloat(env.MIN_AUTO_PAYOUT || "10") * (isZeroDecimal(currency) ? 100 : 1), currency);
+var minAutoPayout = (env, currency) => toMinor(parseFloat(env.MIN_AUTO_PAYOUT || "10") * curScale(currency), currency);
 var connectView = (env, u) => ({
   enabled: connectOn(env),
   required: connectOn(env),
@@ -2029,7 +2034,7 @@ var MAX_ITEMS_PER_USER = 1e3;
 var MAX_POSTS_PER_USER = 100;
 function minWithdraw(env, method, currency) {
   const base2 = parseFloat(env.MIN_WITHDRAW_BANK || "100");
-  return isZeroDecimal(currency) ? base2 * 100 : base2;
+  return base2 * curScale(currency);
 }
 var itemView = (i) => ({
   id: i.id,
@@ -2209,7 +2214,7 @@ async function createItemFor(env, userId, b, source) {
   if (!custom) {
     amount = toMinor(b.amount, currency);
     const min = minPaymentMinor(env, currency);
-    const max = toMinor(parseFloat(env.MAX_PAYMENT || "10000"), currency);
+    const max = maxPaymentMinor(env, currency);
     if (amount < min) throw bad(`Minimum amount is ${toMajor(min, currency)} ${currency}`);
     if (amount > max) throw bad(`Maximum amount is ${toMajor(max, currency)} ${currency}`);
   }
@@ -2225,7 +2230,7 @@ async function createItemFor(env, userId, b, source) {
   let ship_fee = 0;
   if (ship_required && b.ship_fee) {
     ship_fee = toMinor(b.ship_fee, currency);
-    if (ship_fee < 0 || ship_fee > toMinor(parseFloat(env.MAX_PAYMENT || "10000"), currency)) throw bad("Invalid shipping fee");
+    if (ship_fee < 0 || ship_fee > maxPaymentMinor(env, currency)) throw bad("Invalid shipping fee");
   }
   const id = newId();
   await env.DB.prepare(
@@ -2554,7 +2559,8 @@ function publicConfig(env) {
     min_withdraw: { bank: parseFloat(env.MIN_WITHDRAW_BANK || "100") },
     hold_days: holdDays(env),
     new_account_hold_days: parseFloat(env.NEW_ACCOUNT_HOLD_DAYS || "14"),
-    currencies: CURRENCIES
+    currencies: CURRENCIES,
+    currency_scale: CUR_SCALE
   });
 }
 async function apiUser(env, request) {

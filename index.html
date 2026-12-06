@@ -811,6 +811,7 @@ tbody tr:hover td{background:var(--bg);}
 .emb-sts{display:flex;gap:.5rem;flex-wrap:wrap}.emb-sts label{text-transform:none;letter-spacing:0;font-weight:500;display:flex;align-items:center;gap:.35rem;font-size:.82rem;cursor:pointer;padding:.35rem .55rem;border:1px solid var(--line,#e5e7eb);border-radius:999px}.emb-sts input{display:none}.emb-sts span{width:16px;height:16px;border-radius:50%;display:inline-block}.emb-sts label:has(input:checked){border-color:#2563eb;box-shadow:0 0 0 2px rgba(37,99,235,.2)}
 .emb-prev{background:#f3f4f6;border-radius:12px;padding:1.4rem;text-align:center;margin:.3rem 0 .9rem}
 .emb-help{margin-top:.9rem;font-size:.8rem;color:var(--ink2)}.emb-help summary{cursor:pointer;font-weight:600}.emb-help p{margin:.45rem 0}
+.co-xp{margin-bottom:.8rem}.co-or{display:flex;align-items:center;gap:.6rem;margin-top:.8rem;color:var(--ink3);font-size:.72rem}.co-or::before,.co-or::after{content:"";flex:1;height:1px;background:var(--bord)}
 </style>
 </head>
 <body>
@@ -1237,8 +1238,9 @@ const CURS = {
   USD:{f:'🇺🇸',s:'$'},EUR:{f:'🇪🇺',s:'€'},GBP:{f:'🇬🇧',s:'£'},
   AUD:{f:'🇦🇺',s:'A$'},CAD:{f:'🇨🇦',s:'C$'},SGD:{f:'🇸🇬',s:'S$'},
   INR:{f:'🇮🇳',s:'₹'},MYR:{f:'🇲🇾',s:'RM'},LKR:{f:'🇱🇰',s:'Rs'},
-  AED:{f:'🇦🇪',s:'د.إ'},NGN:{f:'🇳🇬',s:'₦'},BRL:{f:'🇧🇷',s:'R$'},
+  AED:{f:'🇦🇪',s:'AED '},NGN:{f:'🇳🇬',s:'₦'},BRL:{f:'🇧🇷',s:'R$'},
   JPY:{f:'🇯🇵',s:'¥'},MXN:{f:'🇲🇽',s:'MX$'},HKD:{f:'🇭🇰',s:'HK$'},ZAR:{f:'🇿🇦',s:'R'},PHP:{f:'🇵🇭',s:'₱'},
+  NZD:{f:'🇳🇿',s:'NZ$'},THB:{f:'🇹🇭',s:'฿'},CHF:{f:'🇨🇭',s:'CHF '},SEK:{f:'🇸🇪',s:'SEK '},NOK:{f:'🇳🇴',s:'NOK '},DKK:{f:'🇩🇰',s:'DKK '},PLN:{f:'🇵🇱',s:'zł'},
 };
 const CS = c => CURS[c]?.s || '$';
 const CF = c => CURS[c]?.f || '🌍';
@@ -1246,7 +1248,9 @@ const CF = c => CURS[c]?.f || '🌍';
 const ZERO_DEC = ['JPY','KRW','VND','CLP'];
 const isZD = c => ZERO_DEC.includes(String(c || 'USD').toUpperCase());
 // Smallest payment: $3 by default (¥300), from the server's config
-const minPay = c => (CFG.min_payment || 3) * (isZD(c) ? 100 : 1);
+// How many units make about one US dollar, from the server (Rs 900 minimum in LKR, ¥300 in JPY)
+const curScale = c => ((CFG.currency_scale || {})[String(c || 'USD').toUpperCase()] || (isZD(c) ? 100 : 1));
+const minPay = c => (CFG.min_payment || 3) * curScale(c);
 function fmtAmt(n, c) {
   const v = +n || 0;
   return CS(c) + (isZD(c) ? Math.round(v).toLocaleString() : v.toFixed(2));
@@ -1271,7 +1275,7 @@ function fmMulti(obj) {
 // Minimum withdrawal in a currency (×100 for yen, which has no cents)
 function minWd(method, cur) {
   const base = (CFG.min_withdraw || {})[method] || 100;
-  return isZD(cur) ? base * 100 : base;
+  return base * curScale(cur);
 }
 
 // ═══════════════════════════════════════════════
@@ -1554,7 +1558,7 @@ async function renderUserDash() {
             <div class="fg"><label>Currency</label><select id="nc-c" onchange="updateFlag('nc-c','nc-flag');ncPreview()">
               <option value="USD">🇺🇸 USD</option><option value="EUR">🇪🇺 EUR</option><option value="GBP">🇬🇧 GBP</option>
               <option value="AUD">🇦🇺 AUD</option><option value="CAD">🇨🇦 CAD</option><option value="SGD">🇸🇬 SGD</option>
-              <option value="JPY">🇯🇵 JPY</option><option value="MXN">🇲🇽 MXN</option><option value="HKD">🇭🇰 HKD</option>
+              <option value="JPY">🇯🇵 JPY</option><option value="MXN">🇲🇽 MXN</option><option value="HKD">🇭🇰 HKD</option><option value="LKR">🇱🇰 LKR</option><option value="INR">🇮🇳 INR</option><option value="AED">🇦🇪 AED</option><option value="NZD">🇳🇿 NZD</option><option value="ZAR">🇿🇦 ZAR</option><option value="PHP">🇵🇭 PHP</option><option value="MYR">🇲🇾 MYR</option><option value="THB">🇹🇭 THB</option><option value="CHF">🇨🇭 CHF</option><option value="SEK">🇸🇪 SEK</option><option value="NOK">🇳🇴 NOK</option><option value="DKK">🇩🇰 DKK</option><option value="PLN">🇵🇱 PLN</option>
             </select></div>
           </div>
           <div class="fg"><label class="ship-toggle"><input type="checkbox" id="nc-ship" onchange="shipToggle('nc')"><span>📦 Needs shipping — ask the buyer for a delivery address</span></label>
@@ -1587,7 +1591,7 @@ async function renderUserDash() {
           </div>
           <div class="fg"><label>Currency</label><select id="ns-c" onchange="updateFlag('ns-c','ns-flag');nsPreview()">
             <option value="USD">🇺🇸 USD</option><option value="EUR">🇪🇺 EUR</option><option value="GBP">🇬🇧 GBP</option>
-            <option value="AUD">🇦🇺 AUD</option><option value="CAD">🇨🇦 CAD</option><option value="SGD">🇸🇬 SGD</option>
+            <option value="AUD">🇦🇺 AUD</option><option value="CAD">🇨🇦 CAD</option><option value="SGD">🇸🇬 SGD</option><option value="JPY">🇯🇵 JPY</option><option value="MXN">🇲🇽 MXN</option><option value="HKD">🇭🇰 HKD</option><option value="LKR">🇱🇰 LKR</option><option value="INR">🇮🇳 INR</option><option value="AED">🇦🇪 AED</option><option value="NZD">🇳🇿 NZD</option><option value="ZAR">🇿🇦 ZAR</option><option value="PHP">🇵🇭 PHP</option><option value="MYR">🇲🇾 MYR</option><option value="THB">🇹🇭 THB</option><option value="CHF">🇨🇭 CHF</option><option value="SEK">🇸🇪 SEK</option><option value="NOK">🇳🇴 NOK</option><option value="DKK">🇩🇰 DKK</option><option value="PLN">🇵🇱 PLN</option>
           </select></div>
           <div class="fg"><label>Description</label><textarea id="ns-d" placeholder="What do subscribers get?"></textarea></div>
           <div class="fee-note" id="ns-fee"></div>
@@ -1622,7 +1626,7 @@ async function renderUserDash() {
           <div class="fg"><label>Currency</label><select id="nl-c" onchange="updateFlag('nl-c','nl-flag');nlPreview()">
             <option value="USD">🇺🇸 USD</option><option value="EUR">🇪🇺 EUR</option><option value="GBP">🇬🇧 GBP</option>
             <option value="AUD">🇦🇺 AUD</option><option value="CAD">🇨🇦 CAD</option><option value="SGD">🇸🇬 SGD</option>
-            <option value="JPY">🇯🇵 JPY</option><option value="MXN">🇲🇽 MXN</option><option value="HKD">🇭🇰 HKD</option>
+            <option value="JPY">🇯🇵 JPY</option><option value="MXN">🇲🇽 MXN</option><option value="HKD">🇭🇰 HKD</option><option value="LKR">🇱🇰 LKR</option><option value="INR">🇮🇳 INR</option><option value="AED">🇦🇪 AED</option><option value="NZD">🇳🇿 NZD</option><option value="ZAR">🇿🇦 ZAR</option><option value="PHP">🇵🇭 PHP</option><option value="MYR">🇲🇾 MYR</option><option value="THB">🇹🇭 THB</option><option value="CHF">🇨🇭 CHF</option><option value="SEK">🇸🇪 SEK</option><option value="NOK">🇳🇴 NOK</option><option value="DKK">🇩🇰 DKK</option><option value="PLN">🇵🇱 PLN</option>
           </select></div>
           <div class="fg" id="nl-ship-wrap"><label class="ship-toggle"><input type="checkbox" id="nl-ship" onchange="shipToggle('nl')"><span>📦 Needs shipping — ask the buyer for a delivery address</span></label>
             <div class="ship-fee-wrap" id="nl-sf-wrap" style="display:none"><label>Shipping fee (optional)</label><input type="number" id="nl-sf" placeholder="0.00 = free shipping" min="0" step="0.01"><div class="photo-hint">Added to the price at checkout. The <span class="fee-pct">19%</span> platform fee applies to the total.</div></div></div>
@@ -3461,7 +3465,7 @@ async function initCheckout(type, id) {
           </div>` : ''}
           ${isSub ? '' : `<textarea id="co-note" maxlength="300" placeholder="Message to ${esc(business)} (optional) — e.g. order number, size, delivery details"></textarea>`}
         </div>
-        <div class="pm-pane active" id="co-sc-p"><div class="sc-wrap"><div id="co-sc"></div></div><div class="sc-err" id="co-sc-err"></div><button class="sc-btn" id="co-sc-btn" onclick="coCardPay()">${isSub ? 'Subscribe with Card' : 'Pay with Card'}</button></div>
+        <div class="pm-pane active" id="co-sc-p"><div id="co-xp-wrap" class="co-xp" hidden><div id="co-xp"></div><div class="co-or"><span>or pay with card</span></div></div><div class="sc-wrap"><div id="co-sc"></div></div><div class="sc-err" id="co-sc-err"></div><button class="sc-btn" id="co-sc-btn" onclick="coCardPay()">${isSub ? 'Subscribe with Card' : 'Pay with Card'}</button></div>
       </div>
       <div style="font-size:.67rem;color:var(--ink3);text-align:center;margin-top:.7rem;line-height:1.5;">🔒 Payments processed by Stripe. Card details never touch our servers.</div>
       <button class="co-share" onclick="openShare(location.href, coCtx.item.name + ' — ' + coCtx.item.business, 'Share this link')">↗ Share this link</button>
@@ -3557,6 +3561,68 @@ function coCardInit() {
   if (_SE['co-sc'] && g('co-sc')?.querySelector('iframe')) return;
   scInit('co-sc', coCtx.item);
   if (!_SE['co-sc']) { const e = g('co-sc-err'); if (e) e.textContent = 'Card payments are not available right now. Please try again later.'; }
+  else { try { coWalletInit(); } catch (e) { console.warn('wallet buttons', e); } }
+}
+
+// ── Apple Pay / Google Pay (Stripe Express Checkout). Wallets pay with a card, so the same intent and checks are used.
+function coTotalMinor() {
+  const it = coCtx.item, cur = it.currency;
+  let a = +it.amount || 0;
+  if (coCtx.discount && !it.custom_amount) a -= isZD(cur) ? Math.round(a * coCtx.discount.percent / 100) : Math.round(a * coCtx.discount.percent) / 100;
+  if (it.ship_required) a += +it.ship_fee || 0;
+  return isZD(cur) ? Math.round(a) : Math.round(a * 100);
+}
+let _xp = null;
+function coWalletInit() {
+  const stripe = _stripe(), box = g('co-xp'), wrap = g('co-xp-wrap');
+  if (!stripe || !box || !wrap) return;
+  const isSub = coCtx.type === 'sub', cur = coCtx.item.currency || 'USD';
+  const minMinor = isZD(cur) ? Math.round(minPay(cur)) : Math.round(minPay(cur) * 100);
+  const elements = stripe.elements({ mode: isSub ? 'subscription' : 'payment', amount: Math.max(coTotalMinor(), minMinor), currency: cur.toLowerCase(), paymentMethodTypes: ['card'] });
+  const ece = elements.create('expressCheckout', {
+    buttonHeight: 48,
+    paymentMethods: { applePay: 'auto', googlePay: 'auto', link: 'never', paypal: 'never', amazonPay: 'never', klarna: 'never' },
+    layout: { maxColumns: 2, maxRows: 1 }
+  });
+  ece.mount(box);
+  ece.on('ready', function(e) { const m = e.availablePaymentMethods || {}; wrap.hidden = !(m.applePay || m.googlePay); });
+  ece.on('click', function(e) {
+    const payer = coPayer(isSub);
+    if (!payer) return;                       // missing name, email or address: the wallet sheet does not open
+    const amt = coTotalMinor();
+    if (amt < minMinor) { toast('Enter an amount of at least ' + fmtAmt(minPay(cur), cur), 'er'); return; }
+    elements.update({ amount: amt });
+    _xp.payer = payer;
+    e.resolve();
+  });
+  ece.on('confirm', async function(e) {
+    const err = g('co-sc-err'); if (err) err.textContent = '';
+    try {
+      const { error: subErr } = await elements.submit();
+      if (subErr) throw new Error(subErr.message);
+      const payer = _xp.payer, item = coCtx.item;
+      const billing = { billing_details: { name: payer.payer_name, email: payer.payer_email || undefined } };
+      let secret, subId;
+      if (isSub) {
+        const sres = await api('POST', '/api/pay/stripe/subscribe', { item_id: item.id, email: payer.payer_email || '', name: payer.payer_name });
+        secret = sres.client_secret; subId = sres.subscription_id;
+      } else {
+        const intent = await api('POST', '/api/pay/stripe/intent', Object.assign({ item_id: item.id, amount: item.custom_amount ? item.amount : undefined }, payer));
+        secret = intent.client_secret;
+      }
+      const r = await stripe.confirmPayment({ elements, clientSecret: secret, confirmParams: { return_url: location.href, payment_method_data: billing }, redirect: 'if_required' });
+      if (r.error) throw new Error(r.error.message);
+      if (isSub) { const d = await api('POST', '/api/pay/stripe/subscribe/confirm', { subscription_id: subId }); checkoutDone(d.receipt); }
+      else {
+        if (!r.paymentIntent || r.paymentIntent.status !== 'succeeded') throw new Error('The payment did not complete.');
+        const d = await api('POST', '/api/pay/stripe/confirm', { intent_id: r.paymentIntent.id }); checkoutDone(d.receipt);
+      }
+    } catch (ex) {
+      try { e.paymentFailed && e.paymentFailed({ reason: 'fail' }); } catch (x) {}
+      if (err) err.textContent = ex.message; toast(ex.message, 'er');
+    }
+  });
+  _xp = { elements, ece, payer: null };
 }
 
 async function coCardPay() {
@@ -4755,7 +4821,7 @@ document.addEventListener('keydown', e => {
           <div class="fg"><label>Price</label><input type="number" id="ep-fan-a" min="3" step="0.01" placeholder="5.00"></div>
           <div class="fg"><label>Every</label><select id="ep-fan-cy"><option value="WEEKLY">week</option><option value="MONTHLY" selected>month</option><option value="QUARTERLY">3 months</option><option value="ANNUALLY">year</option></select></div>
         </div>
-        <div class="fg"><label>Currency</label><select id="ep-fan-c"><option value="USD">🇺🇸 USD</option><option value="EUR">🇪🇺 EUR</option><option value="GBP">🇬🇧 GBP</option><option value="AUD">🇦🇺 AUD</option><option value="CAD">🇨🇦 CAD</option><option value="SGD">🇸🇬 SGD</option><option value="JPY">🇯🇵 JPY</option><option value="MXN">🇲🇽 MXN</option><option value="HKD">🇭🇰 HKD</option></select></div>
+        <div class="fg"><label>Currency</label><select id="ep-fan-c"><option value="USD">🇺🇸 USD</option><option value="EUR">🇪🇺 EUR</option><option value="GBP">🇬🇧 GBP</option><option value="AUD">🇦🇺 AUD</option><option value="CAD">🇨🇦 CAD</option><option value="SGD">🇸🇬 SGD</option><option value="JPY">🇯🇵 JPY</option><option value="MXN">🇲🇽 MXN</option><option value="HKD">🇭🇰 HKD</option><option value="LKR">🇱🇰 LKR</option><option value="INR">🇮🇳 INR</option><option value="AED">🇦🇪 AED</option><option value="NZD">🇳🇿 NZD</option><option value="ZAR">🇿🇦 ZAR</option><option value="PHP">🇵🇭 PHP</option><option value="MYR">🇲🇾 MYR</option><option value="THB">🇹🇭 THB</option><option value="CHF">🇨🇭 CHF</option><option value="SEK">🇸🇪 SEK</option><option value="NOK">🇳🇴 NOK</option><option value="DKK">🇩🇰 DKK</option><option value="PLN">🇵🇱 PLN</option></select></div>
         <div class="fg"><label>What subscribers get (optional)</label><input type="text" id="ep-fan-d" maxlength="200" placeholder="e.g. All my private sketches and early access"></div>
         <div class="photo-hint">Changing the price only affects new subscribers — current ones keep the price they signed up at.</div>
       </div>
