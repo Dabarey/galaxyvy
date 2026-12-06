@@ -330,19 +330,23 @@ function saleAlertEmail(env, { to, description, grossMinor, netMinor, currency, 
       <p><a href="${escHtml(appUrl2)}">Open your dashboard</a></p><p style="font-size:12px;color:#777">You can turn these emails off in Account settings.</p></div>`
   });
 }
+// Universal tracker (works for most couriers worldwide, free): the buyer taps once instead of finding the courier's site
+var trackingUrl = (tracking) => `https://t.17track.net/en#nums=${encodeURIComponent(String(tracking).trim())}`;
 function shippedEmail(env, { to, business, description, carrier, tracking, shipping }) {
+  const track = tracking ? trackingUrl(tracking) : null;
   const lines = [
     `Good news \u2014 ${business} has shipped your order${description ? ` (${description})` : ""}.`,
     "",
     ...carrier ? [`Courier: ${carrier}`] : [],
-    ...tracking ? [`Tracking number: ${tracking}`] : [],
+    ...tracking ? [`Tracking number: ${tracking}`, `Track your parcel: ${track}`] : [],
     ...shipping ? ["", "Delivering to:", shippingText(shipping)] : []
   ];
+  const info = lines.filter((l) => !l.startsWith("Track your parcel:"));
   return sendEmail(env, {
     to,
     subject: `\u{1F4E6} Your order from ${business} has shipped`,
     text: lines.join("\n"),
-    html: `<div style="font-family:system-ui,sans-serif;max-width:480px;line-height:1.55">${lines.map((l) => l ? escHtml(l) : "").join("<br>")}</div>`
+    html: `<div style="font-family:system-ui,sans-serif;max-width:480px;line-height:1.55">${info.map((l) => l ? escHtml(l).replace(/\n/g, "<br>") : "").join("<br>")}${track ? `<p style="margin:16px 0"><a href="${escHtml(track)}" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:700">\u{1F4CD} Track your parcel</a></p><p style="font-size:12px;color:#777">Tracking can take a day to show after the courier collects the parcel.</p>` : ""}</div>`
   });
 }
 
