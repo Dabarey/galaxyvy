@@ -2692,9 +2692,38 @@ function shipCell(t) {
 }
 // Seller marks an order shipped; the buyer gets an email with the courier and tracking number
 let _shipId = null;
+// Courier suggestions: the seller's own country first (guessed from their device time zone), then the rest of the world
+const COURIERS = {
+  LK: ['Koombiyo', 'Domex', 'Pronto', 'Prompt Xpress', 'Citypak', 'Sri Lanka Post'],
+  IN: ['Delhivery', 'Blue Dart', 'India Post', 'DTDC', 'Xpressbees', 'Ecom Express', 'Shadowfax'],
+  GB: ['Royal Mail', 'Evri', 'DPD', 'Parcelforce', 'Yodel'],
+  US: ['USPS', 'UPS', 'FedEx', 'OnTrac'], CA: ['Canada Post', 'Purolator', 'UPS', 'FedEx'],
+  AU: ['Australia Post', 'StarTrack', 'Aramex', 'CouriersPlease'], NZ: ['NZ Post', 'CourierPost', 'Aramex'],
+  SG: ['SingPost', 'Ninja Van', 'J&T Express'], MY: ['Pos Malaysia', 'J&T Express', 'Ninja Van', 'GDex'],
+  PH: ['LBC', 'J&T Express', 'Ninja Van', 'PHLPost'], TH: ['Thailand Post', 'Kerry Express', 'Flash Express'],
+  AE: ['Aramex', 'Emirates Post'], ZA: ['The Courier Guy', 'PostNet', 'Pargo'], JP: ['Japan Post', 'Yamato', 'Sagawa'],
+  HK: ['Hongkong Post', 'SF Express'], EU: ['DHL', 'DPD', 'GLS', 'PostNL', 'Colissimo', 'Deutsche Post', 'Hermes'],
+  WORLD: ['DHL Express', 'FedEx', 'UPS', 'Aramex', 'TNT']
+};
+function sellerRegion() {
+  let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+  const m = [[/Colombo/, 'LK'], [/Kolkata|Calcutta/, 'IN'], [/London|Belfast/, 'GB'], [/Toronto|Vancouver|Edmonton|Winnipeg|Halifax|Regina|St_Johns|Montreal/, 'CA'], [/^America\//, 'US'],
+    [/^Australia\//, 'AU'], [/Auckland|Chatham/, 'NZ'], [/Singapore/, 'SG'], [/Kuala_Lumpur|Kuching/, 'MY'], [/Manila/, 'PH'], [/Bangkok/, 'TH'], [/Dubai/, 'AE'],
+    [/Johannesburg/, 'ZA'], [/Tokyo/, 'JP'], [/Hong_Kong/, 'HK'], [/^Europe\//, 'EU']].find(([re]) => re.test(tz));
+  return m ? m[1] : null;
+}
+function fillCouriers() {
+  const dl = g('sp-couriers'); if (!dl || dl.childElementCount) return;
+  const mine = COURIERS[sellerRegion()] || [];
+  const all = [...mine, ...COURIERS.WORLD, ...Object.entries(COURIERS).filter(([k]) => k !== 'WORLD').flatMap(([, v]) => v)];
+  dl.innerHTML = [...new Set(all)].map(n => '<option value="' + esc(n) + '">').join('');
+  const r = sellerRegion(), ph = g('sp-carrier');
+  if (ph && mine.length) ph.placeholder = 'e.g. ' + mine.slice(0, 3).join(', ');
+}
 function markShipped(id) {
   const t = (_dash?.transactions || []).find(x => x.id === id);
   _shipId = id;
+  fillCouriers();
   g('sp-who').textContent = t ? (t.description || '') + (t.payer_name ? ' · ' + t.payer_name : '') : '';
   g('sp-carrier').value = t?.ship_carrier || ''; g('sp-tracking').value = t?.ship_tracking || ''; g('sp-link').value = '';
   spHint();
@@ -4761,8 +4790,8 @@ document.addEventListener('keydown', e => {
   <div class="ep-box">
     <div class="ep-title">📦 Mark as shipped</div>
     <div class="photo-hint" id="sp-who" style="margin-bottom:.7rem"></div>
-    <div class="fg"><label>Courier</label><input type="text" id="sp-carrier" list="sp-couriers" maxlength="60" placeholder="e.g. Koombiyo, Domex, DHL" oninput="spHint()">
-      <datalist id="sp-couriers"><option value="Koombiyo"><option value="Domex"><option value="Pronto"><option value="Prompt Xpress"><option value="Citypak"><option value="Sri Lanka Post"><option value="DHL"><option value="FedEx"><option value="UPS"><option value="Aramex"></datalist></div>
+    <div class="fg"><label>Courier</label><input type="text" id="sp-carrier" list="sp-couriers" maxlength="60" placeholder="e.g. DHL, FedEx or your local courier" oninput="spHint()">
+      <datalist id="sp-couriers"></datalist></div>
     <div class="fg"><label>Tracking / waybill number (optional)</label><input type="text" id="sp-tracking" maxlength="100" placeholder="e.g. KB123456789"></div>
     <div class="fg"><label>Tracking link from your courier (optional)</label><input type="url" id="sp-link" maxlength="500" placeholder="https://…" inputmode="url"></div>
     <div class="photo-hint" id="sp-hint" style="margin-bottom:.9rem"></div>
