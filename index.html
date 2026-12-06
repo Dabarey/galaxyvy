@@ -4079,6 +4079,7 @@ async function loadAdminWds() {
             ${bankInfo ? `<br><span style="font-size:.69rem;color:var(--ink3)">${bankInfo}</span>` : ''}
             ${w.notes ? `<br><em style="font-size:.71rem;color:var(--ink2)">${esc(w.notes)}</em>` : ''}
             ${w.admin_note ? `<br><span style="font-size:.71rem;color:var(--ink2)">Admin note: ${esc(w.admin_note)}</span>` : ''}
+            ${w.flag ? `<br><span style="font-size:.73rem;font-weight:700;color:#b45309">⚠ ${esc(w.flag)}</span>` : ''}
           </div>
         </div>
         <div style="text-align:right">

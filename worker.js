@@ -522,11 +522,73 @@ async function genRefCode(env) {
   }
   throw new HttpError(500, "Could not create account, please try again");
 }
-async function referrerIdFor(env, code) {
+// The same inbox written differently: Gmail ignores dots and anything after "+"; most providers ignore "+tags"
+function baseEmail(e) {
+  let [local, domain] = String(e || "").toLowerCase().trim().split("@");
+  if (!local || !domain) return String(e || "").toLowerCase();
+  if (domain === "googlemail.com") domain = "gmail.com";
+  local = local.split("+")[0];
+  if (domain === "gmail.com") local = local.replace(/\./g, "");
+  return `${local}@${domain}`;
+}
+async function referrerIdFor(env, code, newEmail) {
   const c = String(code || "").toUpperCase().trim();
   if (!c || !/^[A-Z0-9]{4,12}$/.test(c)) return null;
-  const r = await env.DB.prepare("SELECT id FROM users WHERE ref_code = ? AND deleted_at IS NULL").bind(c).first();
-  return r ? r.id : null;
+  const r = await env.DB.prepare("SELECT id, email FROM users WHERE ref_code = ? AND deleted_at IS NULL").bind(c).first();
+  if (!r) return null;
+  if (newEmail && baseEmail(r.email) === baseEmail(newEmail)) return null; // own code, another spelling of the same email
+  return r.id;
+}
+// Fingerprints of bank details: lets us spot the same account across users without keeping the number
+async function bankPrints(env, d) {
+  const key = "galaxyvy-bank-fp:" + (env.STRIPE_WEBHOOK_SECRET || "local");
+  const acct = String(d.account || d.iban || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const holder = String(d.holder || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]/g, "");
+  return {
+    bank_fp: acct.length >= 4 ? await hmacHex(key, "acct:" + acct) : null,
+    holder_fp: holder.length >= 3 ? await hmacHex(key, "name:" + holder) : null
+  };
+}
+// Referrer and the seller they referred cash out to the same bank account: it's one person, so stop the 1% and take back what it paid.
+// A matching account holder name alone is only flagged for the admin (names can be shared).
+async function checkSelfReferral(env, u, fp) {
+  if (!fp.bank_fp && !fp.holder_fp) return null;
+  const rows = (await env.DB.prepare(
+    `SELECT DISTINCT w.user_id, w.bank_fp = ?1 AS same_bank, w.holder_fp = ?2 AS same_name, x.full_name, x.business_name, x.referrer_id
+     FROM withdrawals w JOIN users x ON x.id = w.user_id
+     WHERE w.user_id != ?3 AND (w.bank_fp = ?1 OR w.holder_fp = ?2)
+       AND (x.id = (SELECT referrer_id FROM users WHERE id = ?3) OR x.referrer_id = ?3)`
+  ).bind(fp.bank_fp, fp.holder_fp, u.id).all()).results;
+  if (!rows.length) return null;
+  const notes = [];
+  for (const r of rows) {
+    const who = r.business_name || r.full_name || "another account";
+    const referred = r.referrer_id === u.id ? r.user_id : u.id; // the seller whose sales paid the 1%
+    const referrer = referred === u.id ? r.user_id : u.id;
+    if (r.same_bank) {
+      await blockReferral(env, referred, referrer, "Same bank account");
+      notes.push(`Same bank account as ${who}: referral link removed and referral earnings taken back`);
+    } else {
+      notes.push(`Same account holder name as ${who} (referral link). Check before paying.`);
+    }
+  }
+  return notes.join(" · ");
+}
+async function blockReferral(env, referredId, referrerId, why) {
+  const now = nowIso();
+  const ledger = (await env.DB.prepare(
+    `SELECT l.currency, SUM(l.amount_minor) AS amt FROM ledger l JOIN transactions t ON t.id = l.txn_id
+     WHERE l.user_id = ? AND t.owner_id = ? AND l.kind IN ('referral','referral_reversal') GROUP BY l.currency`
+  ).bind(referrerId, referredId).all()).results;
+  // Take-backs first, and only while the link still exists, so two requests at once can't take it back twice
+  const stmts = [];
+  for (const l of ledger) if (l.amt > 0) stmts.push(env.DB.prepare(
+    `INSERT INTO ledger (id, user_id, currency, amount_minor, kind, note) SELECT ?,?,?,?, 'referral_reversal', ?
+     WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND referrer_id = ?)`
+  ).bind(newId(), referrerId, l.currency, -l.amt, "Self-referral: referral earnings removed", referredId, referrerId));
+  stmts.push(env.DB.prepare("UPDATE users SET referrer_id = NULL, ref_blocked = ? WHERE id = ? AND referrer_id = ?").bind(`${why} (${now.slice(0, 10)})`, referredId, referrerId));
+  await env.DB.batch(stmts);
+  await notifyAdmin(env, "Self-referral blocked", [`Referred seller: ${referredId}`, `Referrer: ${referrerId}`, `Reason: ${why}`]).catch(() => {});
 }
 async function issueToken(env, userId, purpose, ttlMs) {
   const token = randomToken(32);
@@ -566,7 +628,7 @@ async function signup(env, request, ctx) {
     full_name,
     business_name,
     ref_code: await genRefCode(env),
-    referrer_id: await referrerIdFor(env, b.ref),
+    referrer_id: await referrerIdFor(env, b.ref, email),
     password_hash: await hashPassword(password)
   };
   await env.DB.prepare(
@@ -703,7 +765,7 @@ async function googleCallback(env, request, ctx) {
     await env.DB.prepare(
       `INSERT INTO users (id, email, email_verified, google_sub, full_name, business_name, ref_code, referrer_id)
        VALUES (?,?,1,?,?,?,?,?)`
-    ).bind(id, email, info.sub, name, name, await genRefCode(env), await referrerIdFor(env, ref)).run();
+    ).bind(id, email, info.sub, name, name, await genRefCode(env), await referrerIdFor(env, ref, email)).run();
     u = { id };
     ctx.waitUntil(notifyAdmin(env, "New GalaxyVy signup (Google)", [`Name: ${name}`, `Email: ${email}`]));
   }
@@ -2476,20 +2538,23 @@ async function requestWithdrawal(env, request, ctx) {
     destination = `${d.holder} ****${acct.slice(-4)}`;
   }
   const notes = str(b.notes, { max: 500, field: "Notes" }) || null;
+  const fp = await bankPrints(env, JSON.parse(bankDetails));
+  const flag = await checkSelfReferral(env, u, fp);
   const id = newId();
   const r = await env.DB.prepare(
-    `INSERT INTO withdrawals (id, user_id, currency, amount_minor, method, destination, country, bank_details, notes)
-     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
+    `INSERT INTO withdrawals (id, user_id, currency, amount_minor, method, destination, country, bank_details, notes, bank_fp, holder_fp, flag)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?11, ?12, ?13
      WHERE (SELECT COALESCE(SUM(amount_minor), 0) FROM ledger WHERE user_id = ?2 AND currency = ?3 AND (available_at IS NULL OR available_at <= ?10))
          - (SELECT COALESCE(SUM(amount_minor), 0) FROM withdrawals WHERE user_id = ?2 AND currency = ?3 AND status != 'rejected')
          >= ?4`
-  ).bind(id, u.id, currency, amount, "Bank Transfer", destination, country, bankDetails, notes, nowIso()).run();
+  ).bind(id, u.id, currency, amount, "Bank Transfer", destination, country, bankDetails, notes, nowIso(), fp.bank_fp, fp.holder_fp, flag).run();
   if (!r.meta.changes) throw bad(`Insufficient available ${currency} balance. New payments are on hold for ${holdDaysFor(env, u)} days before you can withdraw them.`, "insufficient_funds");
   ctx.waitUntil(notifyAdmin(env, "New withdrawal request", [
     `User: ${u.full_name} <${u.email}>`,
     `Amount: ${toMajor(amount, currency)} ${currency}`,
     `Method: ${method}`,
-    `To: ${destination}`
+    `To: ${destination}`,
+    ...(flag ? [`⚠ ${flag}`] : [])
   ]));
   return json({ ok: true, id });
 }
@@ -2835,7 +2900,8 @@ async function listWithdrawals(env, request) {
       admin_note: w.admin_note,
       created_at: w.created_at,
       payout_status: w.payout_status,
-      payout_error: w.payout_error
+      payout_error: w.payout_error,
+      flag: w.flag || null
     }))
   });
 }
