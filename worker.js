@@ -317,7 +317,7 @@ function saleAlertEmail(env, { to, description, grossMinor, netMinor, currency, 
     `You received ${money(grossMinor, currency)} for ${description || "a payment"}${payerName ? ` from ${payerName}` : ""}${payerEmail ? ` (${payerEmail})` : ""}.`,
     ...payerNote ? [`Their message: "${payerNote}"`] : [],
     ...shipping ? ["\u{1F4E6} Ship to:", ...shippingText(shipping).split("\n"), "Mark it shipped in Payments \u2192 Transactions once you send it."] : [],
-    viaStripe ? `After the platform fee you get ${money(netMinor, currency)}. It's in your Stripe account; Stripe pays it into your bank on your payout schedule.` : `After the platform fee you get ${money(netMinor, currency)}, available to withdraw: ${when}.`,
+    viaStripe ? "Your earnings go to your Stripe account. See the details in your dashboard." : "See your earnings and when you can withdraw them in your dashboard.",
     "",
     `Dashboard: ${appUrl2}`,
     "You can turn these emails off in Account settings."
