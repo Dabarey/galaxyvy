@@ -2852,6 +2852,8 @@ async function updateWithdrawal(env, request, id, ctx) {
        AND (? != 'rejected' OR payout_status IS NULL OR payout_status IN ('FAILED','RETURNED','BLOCKED','REFUNDED','REVERSED','DENIED','CANCELED'))`
   ).bind(b.status, note, nowIso(), id, ...from, b.status).run();
   if (!r.meta.changes) throw bad("This request was already handled, or does not exist. Refresh the list.");
+  // Once a bank transfer is paid or rejected, the full bank details are no longer needed: erase them, keep the masked destination
+  if (b.status === "completed" || b.status === "rejected") await env.DB.prepare("UPDATE withdrawals SET bank_details = NULL WHERE id = ?").bind(id).run();
   const w = await env.DB.prepare("SELECT w.*, u.email FROM withdrawals w JOIN users u ON u.id = w.user_id WHERE w.id = ?").bind(id).first();
   if (w?.email) {
     const what = { approved: "was approved and will be sent soon", rejected: "was rejected and the money is back in your balance", completed: "has been paid" }[b.status];
@@ -3554,8 +3556,34 @@ async function route(request, env, ctx) {
   }
   return json({ error: "Not found" }, 404);
 }
+// Security headers on every response, added here so they hold whether or not the static _headers file is applied.
+// Responses that set their own stricter policy (downloads, policy pages, media) keep it.
+var SITE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://pay.google.com https://cdnjs.cloudflare.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://challenges.cloudflare.com https://api.stripe.com https://*.stripe.com https://pay.google.com; frame-src https://challenges.cloudflare.com https://js.stripe.com https://hooks.stripe.com https://*.stripe.com https://pay.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
+var SECURITY_HEADERS = {
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-Frame-Options": "DENY",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(self \"https://js.stripe.com\")"
+};
+function withSecurityHeaders(res) {
+  if (!res || res.status === 101) return res;
+  const h = new Headers(res.headers);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!h.has(k)) h.set(k, v);
+  if (!h.has("Content-Security-Policy") && (h.get("Content-Type") || "").includes("text/html")) h.set("Content-Security-Policy", SITE_CSP);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+}
 var index_default = {
   async fetch(request, env, ctx) {
+    return withSecurityHeaders(await handleRequest(request, env, ctx));
+  },
+  // Every 5 minutes: retry merchant webhooks, automatic payouts, daily admin summary, tidy up
+  async scheduled(event, env, ctx) {
+    return _sched.run(event, env, ctx);
+  }
+};
+async function handleRequest(request, env, ctx) {
+  {
     const u0 = new URL(request.url);
     const p = u0.pathname;
     // Old addresses (vycheckout.com, www.) move to the main one; API calls and payment webhooks keep working where they are
@@ -3583,9 +3611,10 @@ var index_default = {
       console.error("Unhandled error", p, e?.stack || e);
       return json({ error: "Something went wrong. Please try again." }, 500);
     }
-  },
-  // Every 5 minutes: retry merchant webhooks, automatic payouts, daily admin summary, tidy up
-  async scheduled(event, env, ctx) {
+  }
+}
+var _sched = {
+  async run(event, env, ctx) {
     const job = async (name, fn) => {
       try {
         await fn();
