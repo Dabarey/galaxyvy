@@ -3119,7 +3119,7 @@ function renderConnectRequired(u, c, box) {
       return;
     }
     box.innerHTML = '<div class="gbox" style="margin-bottom:.8rem;display:block"><b>✅ You’re approved — you can collect sales</b>' +
-      '<div style="font-size:.78rem;margin-top:.3rem;line-height:1.5">Your links take payments now. Your earnings collect here; after the payment hold, withdraw them by bank transfer below (minimum ' + fmtAmt(minWd('bank', 'USD'), 'USD') + '). Verify your identity before your first withdrawal.</div></div>';
+      '<div style="font-size:.78rem;margin-top:.3rem;line-height:1.5">Your links take payments now. Your earnings collect here; after the payment hold, withdraw them by bank transfer below (minimum ' + fmtAmt(minWd('bank', 'USD'), 'USD') + '). Verify your identity.</div></div>';
     return;
   }
   if (a && a.ready) {
@@ -3195,7 +3195,7 @@ function renderKyc(u) {
   if (!u || u.kyc_required === false || (u.connect && u.connect.account && u.connect.account.ready)) { box.innerHTML = ''; return; }
   if (k.status === 'verified') { box.innerHTML = '<div class="gbox" style="margin-bottom:.8rem">✅ Identity verified' + (k.verified_at ? ' on ' + fd(k.verified_at) : '') + '</div>'; return; }
   if (k.status === 'processing') { box.innerHTML = '<div class="ibox" style="margin-bottom:.8rem">⏳ <span>We’re checking your documents — this usually takes a few minutes. <button class="bxs" onclick="refreshKyc(true)">Check again</button></span></div>'; return; }
-  box.innerHTML = '<div class="wbox kyc-card" style="margin-bottom:.8rem"><div><b>🪪 Verify your identity before your first withdrawal</b>' +
+  box.innerHTML = '<div class="wbox kyc-card" style="margin-bottom:.8rem"><div><b>🪪 Verify your identity</b>' +
     '<div style="font-size:.78rem;margin-top:.3rem;line-height:1.5">Takes about 2 minutes: a photo of your passport, ID card or driving licence, and a quick selfie. It’s handled securely by Stripe — we never see or store your documents.</div>' +
     (k.status === 'failed' && k.error ? '<div style="font-size:.78rem;margin-top:.35rem;color:var(--red)">Last attempt: ' + esc(k.error) + '</div>' : '') +
     (u.email_verified ? '' : '<div style="font-size:.78rem;margin-top:.35rem">First confirm your email address (check your inbox).</div>') +
@@ -3223,7 +3223,7 @@ async function refreshKyc(announce) {
 async function submitWd(method) {
   if (!currentUser) return;
   if (currentUser.kyc_required !== false && (!currentUser.kyc || currentUser.kyc.status !== 'verified') && !(currentUser.connect && currentUser.connect.account && currentUser.connect.account.ready)) {
-    toast('Verify your identity before your first withdrawal', 'er'); g('kyc-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return;
+    toast('Verify your identity', 'er'); g('kyc-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return;
   }
   const cur = g('wd-cur')?.value || 'USD';
   const amt = parseFloat(gi('bk-amt'));

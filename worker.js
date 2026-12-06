@@ -2346,7 +2346,7 @@ var BANK_FIELDS = ["holder", "routing", "account", "type", "sort", "iban", "bic"
 async function requestWithdrawal(env, request, ctx) {
   const u = await requireUser(env, request);
   if (!u.email_verified) throw forbidden("Confirm your email address before withdrawing. Check your inbox for the link.");
-  if (kycRequired(env) && u.kyc_status !== "verified" && !u.stripe_payouts_ready) throw new HttpError(403, "Verify your identity before your first withdrawal. Tap “Verify identity” on the Withdraw page.", "kyc_required");
+  if (kycRequired(env) && u.kyc_status !== "verified" && !u.stripe_payouts_ready) throw new HttpError(403, "Verify your identity. Tap “Verify identity” on the Withdraw page.", "kyc_required");
   await rateLimit(env, `wd:${u.id}`, 5, 36e5);
   const b = await readJson(request);
   const currency = cleanCurrency(b.currency);
