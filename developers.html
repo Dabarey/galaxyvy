@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GalaxyVy API Guide for Developers</title>
+<meta name="description" content="Create GalaxyVy pay links from your own website or app and get told the moment a buyer pays. Code examples in Node.js, PHP, Python and curl.">
+<link rel="icon" href="/favicon-32.png">
+<link rel="canonical" href="https://galaxyvy.com/developers">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;600&family=Red+Hat+Mono:wght@400;500&display=swap">
+<style>
+/* VOICE: calm, exact developer guide for a non-technical owner to hand to a web developer
+   IDEA: a transit map: the order travels website → GalaxyVy → buyer → back to website
+   PICTURE: a large four-stop route diagram, each stop a numbered station
+   COLOUR and TYPE: navy ground both themes; teal #4fc1c6 for requests, yellow #f7e463 for the webhook back; Red Hat Display/Text/Mono
+   LAYOUT: title + route diagram first screen, then setup, code, webhook, reference */
+:root{color-scheme:dark;--bg:#0b1433;--bg2:#121d45;--bg3:#1a275a;--ink:#eef1fb;--ink2:#a9b3d6;--line:#2a3870;--teal:#4fc1c6;--yel:#f7e463;--red:#e8452c;--blue:#3b4fd8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.1;text-wrap:balance;margin:0}
+h2{font-size:clamp(26px,3.4vw,34px);margin-bottom:14px}
+h3{font-size:19px;margin:26px 0 8px}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.wrap{max-width:1140px;margin:0 auto}
+p{max-width:68ch;color:var(--ink2);margin:0 0 12px}p b,li b{color:var(--ink)}
+code{font-family:"Red Hat Mono",ui-monospace,monospace;font-size:.92em;background:var(--bg3);padding:1px 6px;border-radius:5px;overflow-wrap:anywhere}
+pre,.scroll{overflow-x:auto}html{scroll-padding-top:72px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{padding-bottom:12px}.hero h1{font-size:clamp(34px,5vw,52px);font-weight:800;max-width:18ch}
+.hero .lede{font-size:18px;margin-top:14px;max-width:62ch}
+.toc{display:flex;gap:8px;flex-wrap:wrap;margin-top:22px}.toc a{flex:none;color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px}.toc a:hover{border-color:var(--teal)}
+.route{margin-top:30px;background:var(--bg2);border:1px solid var(--line);border-radius:22px;padding:clamp(16px,3vw,32px)}
+.stops{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;position:relative}
+.stops::before{content:"";position:absolute;left:6%;right:6%;top:34px;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--teal),var(--teal) 70%,var(--yel))}
+.stop{position:relative;text-align:center}
+.dot{width:74px;height:74px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;font:800 28px "Red Hat Display";background:var(--bg);border:6px solid var(--teal);position:relative;z-index:1}
+.stop.back .dot{border-color:var(--yel)}
+.stop b{display:block;font-family:"Red Hat Display";font-size:18px}.stop span{display:block;color:var(--ink2);font-size:14.5px;margin-top:4px}
+.stop code{display:inline-block;margin-top:8px;font-size:12.5px}
+.return{margin-top:22px;display:flex;align-items:center;gap:12px;color:var(--ink2);font-size:14.5px}
+.return i{flex:none;width:34px;height:6px;border-radius:3px;background:var(--yel)}
+@media(max-width:700px){.stops{grid-template-columns:minmax(0,1fr);gap:22px}.stops::before{left:34px;right:auto;top:20px;bottom:20px;width:6px;height:auto;background:linear-gradient(180deg,var(--teal) 70%,var(--yel))}
+.stop{display:grid;grid-template-columns:74px minmax(0,1fr);gap:14px;text-align:left;align-items:center}.dot{margin:0}}
+</style>
+<header class="band hero"><div class="wrap">
+  <a href="/" style="display:inline-block;margin-bottom:22px;color:var(--ink);text-decoration:none;font:800 22px 'Red Hat Display',system-ui">● GalaxyVy</a>
+  <h1>How a website connects to GalaxyVy</h1>
+  <p class="lede">Any website or app can create GalaxyVy pay links by itself and find out the moment a buyer pays. This page shows the whole round trip, with code a developer can copy.</p>
+  <nav class="toc scroll" aria-label="Sections"><a href="#setup">1. Set up</a><a href="#create">2. Create a pay link</a><a href="#webhook">3. Get told when paid</a><a href="#reference">Reference</a><a href="#simple">No developer?</a></nav>
+  <div class="route" role="img" aria-label="Four steps: website creates a link, GalaxyVy returns it, buyer pays, GalaxyVy notifies the website">
+    <div class="stops">
+      <div class="stop"><div class="dot">1</div><div><b>Your website</b><span>A customer places an order. Your server asks GalaxyVy for a pay link.</span><code>POST /api/v1/links</code></div></div>
+      <div class="stop"><div class="dot">2</div><div><b>GalaxyVy</b><span>Creates the link and sends back its address.</span><code>{ "url": "…?pay=lnk:…" }</code></div></div>
+      <div class="stop"><div class="dot">3</div><div><b>The buyer</b><span>Is sent to the link and pays by card on your GalaxyVy page.</span><code>card payment</code></div></div>
+      <div class="stop back"><div class="dot">4</div><div><b>Back to your website</b><span>GalaxyVy calls your webhook. Your site marks the order paid.</span><code>payment.succeeded</code></div></div>
+    </div>
+    <div class="return"><i></i>Yellow is GalaxyVy calling your site; teal is your site calling GalaxyVy.</div>
+  </div>
+</div></header>
+
+<style>
+.steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:8px}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:20px 22px}
+.card h3{margin-top:0}.card ol{margin:8px 0 0;padding-left:20px;color:var(--ink2)}.card li{margin:4px 0}
+.warn{margin-top:18px;border-left:4px solid var(--red);background:var(--bg2);padding:14px 18px;border-radius:0 12px 12px 0;color:var(--ink2)}
+@media(max-width:700px){.steps{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="setup"><div class="wrap">
+  <h2>1. Set up once, in the GalaxyVy dashboard</h2>
+  <p>Both settings are under <b>Dashboard → ⚡ API keys</b>.</p>
+  <div class="steps">
+    <div class="card"><h3>Create an API key</h3><ol><li>Tap <b>+ New Key</b>.</li><li>Copy the key. It starts with <code>vy_live_</code> and is shown only once.</li><li>Give it to your developer to store on the server, never in web page code.</li></ol></div>
+    <div class="card"><h3>Add your webhook address</h3><ol><li>Enter the address on your site that should hear about payments, for example <code>https://yourshop.com/galaxyvy-webhook</code>.</li><li>Tap <b>Save</b>, then copy the <b>Signing secret</b>.</li><li>Your server uses the secret to check each message really came from GalaxyVy.</li></ol></div>
+  </div>
+  <div class="warn"><b>Keep both secret.</b> Anyone with the API key can create links on your account and read your sales. If one leaks, create a new key: the old one stops working at once.</div>
+</div></section>
+
+<style>
+.tabs{display:flex;gap:6px;margin:18px 0 0;flex-wrap:wrap}
+.tabs button{font:600 14px "Red Hat Text";color:var(--ink2);background:transparent;border:1px solid var(--line);border-radius:10px 10px 0 0;padding:10px 16px;min-height:44px;cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--bg);background:var(--teal);border-color:var(--teal)}
+.code{position:relative;background:#060c24;border:1px solid var(--line);border-radius:0 14px 14px 14px}
+.code pre{margin:0;padding:18px 20px;font:13.5px/1.6 "Red Hat Mono",ui-monospace,monospace;color:#dfe6ff;white-space:pre}
+.copy{position:absolute;top:10px;right:10px;font:600 13px "Red Hat Text";background:var(--bg3);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:36px;cursor:pointer}
+.copy:focus-visible,.tabs button:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.k{color:var(--teal)}.s{color:var(--yel)}.c{color:#7d88b5}
+.note{font-size:14.5px;margin-top:12px}
+</style>
+<section class="band" id="create"><div class="wrap">
+  <h2>2. Create a pay link for each order</h2>
+  <p>When a customer checks out on your site, your <b>server</b> creates a private pay link, saves the link's <code>id</code> next to the order, and sends the buyer to the link's <code>url</code>.</p>
+  <div class="tabs" role="tablist" data-group="create"></div>
+  <div class="code" id="create-code"></div>
+  <p class="note">The reply includes <code>id</code>, <code>url</code>, <code>name</code>, <code>amount</code> and <code>currency</code>. Optional fields: <code>description</code> (buyers see it), <code>note</code> (only you see it), <code>expires_days</code> (1 to 365), <code>ship_required</code> and <code>ship_fee</code> to ask for a delivery address. Use <code>/api/v1/collections</code> instead if the item should also appear on your public profile.</p>
+</div></section>
+
+<section class="band" id="webhook"><div class="wrap">
+  <h2>3. Get told the moment it's paid</h2>
+  <p>GalaxyVy sends a <b>POST</b> to your webhook address with a JSON body and a <code>GalaxyVy-Signature: t=…,v1=…</code> header. Check the signature, find the order by <code>data.item_id</code>, mark it paid, and reply with any <b>2xx</b> status.</p>
+  <div class="tabs" role="tablist" data-group="hook"></div>
+  <div class="code" id="hook-code"></div>
+  <h3>What the message looks like</h3>
+  <div class="code" style="border-radius:14px"><pre id="payload"></pre></div>
+  <p class="note">If your site doesn't answer with 2xx within 10 seconds, GalaxyVy tries again after 1, 5, 30, 120 and 360 minutes (6 tries in all). Messages can arrive twice, so mark an order paid only once, using <code>data.transaction_id</code>.</p>
+</div></section>
+
+<style>
+table{width:100%;border-collapse:collapse;margin-top:8px;background:var(--bg2);border-radius:14px;overflow:hidden}
+th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top;font-size:15px}
+th{font:600 13px "Red Hat Text";color:var(--ink2);background:var(--bg3)}td{color:var(--ink2)}td:first-child{color:var(--ink);white-space:nowrap}
+.m{display:inline-block;font:600 12px "Red Hat Mono";padding:2px 7px;border-radius:5px;margin-right:6px;color:var(--bg)}.g{background:var(--teal)}.p{background:var(--yel)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--ink2);font-size:12px}.stack td:empty{display:none}}
+</style>
+<section class="band" id="reference"><div class="wrap">
+  <h2>Reference</h2>
+  <p>Base address <code>https://galaxyvy.com/api/v1</code>. Every request sends <code>Authorization: Bearer vy_live_…</code>. Limit: 120 requests a minute per key.</p>
+  <table class="stack"><thead><tr><th>Endpoint</th><th>What it does</th><th>Returns</th></tr></thead><tbody id="ref"></tbody></table>
+  <h3>Webhook events</h3>
+  <table class="stack"><thead><tr><th>Event</th><th>When</th><th>Useful fields in data</th></tr></thead><tbody id="events"></tbody></table>
+</div></section>
+
+<style>.simple{background:var(--bg2);border-top:1px solid var(--line)}.simple .card{background:var(--bg)}</style>
+<section class="band simple" id="simple"><div class="wrap">
+  <h2>No developer? Use the website button</h2>
+  <p>The API is for sites with their own order system. For Shopify, Wix, WordPress or any page you edit yourself, a button is enough: in the dashboard open <b>Links</b>, tap <b>🌐 Website</b> on a pay link, copy the code and paste it into your page. Buyers tap it, pay on GalaxyVy, and the sale shows in your dashboard.</p>
+</div></section>
+
+<script>
+{
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const hl = s => esc(s).split('\n').map(line => {
+  const m = line.match(/(^|\s)(\/\/ .*|# .*)$/);
+  const code = m ? line.slice(0, m.index + m[1].length) : line;
+  const com = m ? m[2] : '';
+  return code.replace(/'([^'\n]*)'/g, '<span class="s">\'$1\'</span>') + (com ? '<span class="c">' + com + '</span>' : '');
+}).join('\n');
+const CREATE = {
+'Node.js': `// Run on your server (Node 18+). Keep the key in an environment variable.
+const res = await fetch('https://galaxyvy.com/api/v1/links', {
+  method: 'POST',
+  headers: {
+    'Authorization': 'Bearer ' + process.env.GALAXYVY_KEY,
+    'Content-Type': 'application/json'
+  },
+  body: JSON.stringify({
+    name: 'Order #1042',
+    amount: 40,
+    currency: 'USD',
+    description: 'Chocolate cake, 1 kg'
+  })
+});
+const link = await res.json();
+if (!res.ok) throw new Error(link.error);
+
+await db.orders.update(1042, { galaxyvy_link_id: link.id });
+// send the buyer to link.url`,
+'PHP': `<?php
+$ch = curl_init('https://galaxyvy.com/api/v1/links');
+curl_setopt_array($ch, [
+  CURLOPT_POST => true,
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_HTTPHEADER => [
+    'Authorization: Bearer ' . getenv('GALAXYVY_KEY'),
+    'Content-Type: application/json',
+  ],
+  CURLOPT_POSTFIELDS => json_encode([
+    'name' => 'Order #1042',
+    'amount' => 40,
+    'currency' => 'USD',
+    'description' => 'Chocolate cake, 1 kg',
+  ]),
+]);
+$link = json_decode(curl_exec($ch), true);
+
+// save $link['id'] with order 1042, then:
+header('Location: ' . $link['url']);`,
+'Python': `import os, requests
+
+r = requests.post(
+    'https://galaxyvy.com/api/v1/links',
+    headers={'Authorization': 'Bearer ' + os.environ['GALAXYVY_KEY']},
+    json={'name': 'Order #1042', 'amount': 40, 'currency': 'USD',
+          'description': 'Chocolate cake, 1 kg'},
+)
+r.raise_for_status()
+link = r.json()
+# save link['id'] with order 1042, then redirect the buyer to link['url']`,
+'curl': `curl -X POST https://galaxyvy.com/api/v1/links \\
+  -H "Authorization: Bearer vy_live_YOUR_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"name":"Order #1042","amount":40,"currency":"USD"}'`
+};
+const HOOK = {
+'Node.js': `// Express. The raw body is needed to check the signature.
+import crypto from 'node:crypto';
+import express from 'express';
+const app = express();
+
+app.post('/galaxyvy-webhook', express.raw({ type: 'application/json' }), async (req, res) => {
+  const header = req.get('GalaxyVy-Signature') || '';
+  const t = (header.match(/t=(\\d+)/) || [])[1];
+  const v1 = (header.match(/v1=([0-9a-f]+)/) || [])[1] || '';
+  const expected = crypto
+    .createHmac('sha256', process.env.GALAXYVY_WEBHOOK_SECRET)
+    .update(t + '.' + req.body)
+    .digest('hex');
+  const fresh = Math.abs(Date.now() / 1000 - Number(t)) < 300;
+  if (!fresh || v1.length !== expected.length ||
+      !crypto.timingSafeEqual(Buffer.from(v1), Buffer.from(expected))) {
+    return res.sendStatus(400);
+  }
+  const event = JSON.parse(req.body);
+  if (event.type === 'payment.succeeded') {
+    await markOrderPaid(event.data.item_id, event.data.transaction_id);
+  }
+  res.sendStatus(200);
+});`,
+'PHP': `<?php
+$body = file_get_contents('php://input');
+$header = $_SERVER['HTTP_GALAXYVY_SIGNATURE'] ?? '';
+preg_match('/t=(\\d+)/', $header, $t);
+preg_match('/v1=([0-9a-f]+)/', $header, $v1);
+$expected = hash_hmac('sha256', ($t[1] ?? '') . '.' . $body, getenv('GALAXYVY_WEBHOOK_SECRET'));
+
+if (empty($v1[1]) || !hash_equals($expected, $v1[1]) || abs(time() - (int)$t[1]) > 300) {
+  http_response_code(400); exit;
+}
+$event = json_decode($body, true);
+if ($event['type'] === 'payment.succeeded') {
+  mark_order_paid($event['data']['item_id'], $event['data']['transaction_id']);
+}
+http_response_code(200);`,
+'Python': `# Flask
+import hmac, hashlib, json, os, re, time
+from flask import Flask, request
+
+app = Flask(__name__)
+
+@app.post('/galaxyvy-webhook')
+def galaxyvy_webhook():
+    body = request.get_data()
+    header = request.headers.get('GalaxyVy-Signature', '')
+    t = (re.search(r't=(\\d+)', header) or [None, '0'])[1]
+    v1 = (re.search(r'v1=([0-9a-f]+)', header) or [None, ''])[1]
+    secret = os.environ['GALAXYVY_WEBHOOK_SECRET'].encode()
+    expected = hmac.new(secret, t.encode() + b'.' + body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, v1) or abs(time.time() - int(t)) > 300:
+        return '', 400
+    event = json.loads(body)
+    if event['type'] == 'payment.succeeded':
+        mark_order_paid(event['data']['item_id'], event['data']['transaction_id'])
+    return '', 200`
+};
+const PAYLOAD = `{
+  "id": "8d0c…",                 // message id
+  "type": "payment.succeeded",
+  "created": 1796400000,
+  "data": {
+    "transaction_id": "f304…",
+    "item_id": "cee9…",          // the link id you saved
+    "item_type": "lnk",
+    "description": "Order #1042",
+    "amount": 40,                // what the buyer paid
+    "net_amount": 32.4,          // what you receive after the 19% fee
+    "currency": "USD",
+    "payer_name": "Nimali F.",
+    "payer_note": null,
+    "payment_method": "Card",
+    "shipping": null,            // address, if you asked for one
+    "shipping_fee": 0,
+    "subscription_id": null,
+    "created_at": "2026-12-04T17:45:00.000Z"
+  }
+}`;
+const REF = [
+  ['<span class="m p">POST</span>/links', 'Create a private pay link (only people you send it to can see it).', 'The link, with its <code>id</code> and <code>url</code>'],
+  ['<span class="m p">POST</span>/collections', 'Create a public item that also shows on your profile.', 'The item, with its <code>id</code> and <code>url</code>'],
+  ['<span class="m g">GET</span>/transactions', 'Your latest sales, newest first. Add <code>?limit=200</code> for more (up to 200).', 'Amounts, fee, net, buyer, shipping, status'],
+  ['<span class="m g">GET</span>/balance', 'Money you can withdraw now, and money still on hold.', '<code>available</code>, <code>on_hold</code>, <code>hold_days</code>']
+];
+const EVENTS = [
+  ['payment.succeeded', 'A buyer paid one of your links, or a subscription renewed.', '<code>item_id</code>, <code>transaction_id</code>, <code>amount</code>, <code>net_amount</code>, <code>shipping</code>'],
+  ['payment.refunded', 'A payment was refunded, in full or in part.', '<code>transaction_id</code>, <code>refunded_amount</code>, <code>currency</code>']
+];
+document.getElementById('ref').innerHTML = REF.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
+document.getElementById('events').innerHTML = EVENTS.map(r => `<tr><td><code>${r[0]}</code></td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
+document.getElementById('payload').innerHTML = hl(PAYLOAD);
+
+function tabs(group, data, box) {
+  const bar = document.querySelector(`.tabs[data-group="${group}"]`);
+  const names = Object.keys(data);
+  let cur = names[0];
+  try { const saved = localStorage.getItem('gv-lang'); if (saved && data[saved]) cur = saved; } catch (e) {}
+  const draw = () => {
+    bar.innerHTML = names.map(n => `<button role="tab" aria-selected="${n === cur}" data-n="${esc(n)}">${esc(n)}</button>`).join('');
+    box.innerHTML = `<button class="copy" type="button">Copy</button><pre>${hl(data[cur])}</pre>`;
+  };
+  bar.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cur = b.dataset.n; try { localStorage.setItem('gv-lang', cur); } catch (er) {} draw(); });
+  box.addEventListener('click', async e => {
+    const b = e.target.closest('.copy'); if (!b) return;
+    try { await navigator.clipboard.writeText(data[cur]); b.textContent = 'Copied ✓'; }
+    catch (er) { const r = document.createRange(); r.selectNodeContents(box.querySelector('pre')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Selected, press Copy'; }
+    setTimeout(() => { b.textContent = 'Copy'; }, 1800);
+  });
+  draw();
+}
+tabs('create', CREATE, document.getElementById('create-code'));
+tabs('hook', HOOK, document.getElementById('hook-code'));
+}
+</script>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<footer class="band" style="border-top:1px solid var(--line);color:var(--ink2);font-size:14px"><div class="wrap">© GalaxyVy · <a href="/" style="color:var(--teal)">galaxyvy.com</a> · <a href="/terms" style="color:var(--teal)">Terms</a> · <a href="/privacy" style="color:var(--teal)">Privacy</a> · Questions: support@galaxyvy.com</div></footer>
+</body>
+</html>

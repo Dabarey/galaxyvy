@@ -295,6 +295,8 @@ function payerReceiptEmail(env, { to, business, description, grossMinor, currenc
   if (cancelUrl2) lines.push("", `This is a recurring subscription. To cancel it, open: ${cancelUrl2}`, "", `To see ${business}'s subscriber-only posts, log in to GalaxyVy (or create a free account) with this email address: ${to}`);
   if (downloadUrl) lines.push("", `Your download: ${downloadUrl}`, "(Keep this email \u2014 the link is yours.)");
   if (shipping) lines.push("", "Delivering to:", shippingText(shipping), "", `${business} will email you a tracking number when it ships.`);
+  const ordersUrl = `${(env.APP_URL || "https://galaxyvy.com").replace(/\/$/, "")}/`;
+  lines.push("", `All your orders in one place: create a free GalaxyVy account (or sign in) with this email and open My orders. ${ordersUrl}`);
   const text = lines.join("\n");
   const html = `<div style="font-family:system-ui,sans-serif;max-width:480px;line-height:1.55">
     <h2 style="margin:0 0 8px">Payment received \u2713</h2>
@@ -308,6 +310,7 @@ function payerReceiptEmail(env, { to, business, description, grossMinor, currenc
     ${downloadUrl ? `<p style="margin:16px 0"><a href="${escHtml(downloadUrl)}" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:700">\u2B07 Download your file</a></p><p style="font-size:12px;color:#777">Keep this email \u2014 the link is yours.</p>` : ""}
     ${shipping ? `<p style="font-size:14px"><strong>Delivering to:</strong><br>${escHtml(shippingText(shipping)).replace(/\n/g, "<br>")}</p><p style="font-size:13px;color:#555">${escHtml(business)} will email you a tracking number when it ships.</p>` : ""}
     ${cancelUrl2 ? `<p style="font-size:13px;color:#555">This is a recurring subscription. <a href="${escHtml(cancelUrl2)}">Cancel it here</a> any time.</p><p style="font-size:13px;color:#555">⭐ To see ${escHtml(business)}’s subscriber-only posts, log in to GalaxyVy (or create a free account) with <strong>${escHtml(to)}</strong>.</p>` : ""}
+    <p style="font-size:12px;color:#777;margin-top:18px">See all your orders, downloads and tracking in one place: <a href="${escHtml(ordersUrl)}">sign in to GalaxyVy</a> with this email and open <b>My orders</b>.</p>
   </div>`;
   return sendEmail(env, { to, subject: `Receipt: ${money(grossMinor, currency)} to ${business}`, text, html });
 }
@@ -360,6 +363,81 @@ function shippedEmail(env, { to, business, description, carrier, tracking, track
     subject: `\u{1F4E6} Your order from ${business} has shipped`,
     text: lines.join("\n"),
     html: `<div style="font-family:system-ui,sans-serif;max-width:480px;line-height:1.55">${info.map((l) => l ? escHtml(l).replace(/\n/g, "<br>") : "").join("<br>")}${track ? `<p style="margin:16px 0"><a href="${escHtml(track)}" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:700">\u{1F4CD} ${escHtml(tr.label)}</a></p>${tr.note ? `<p style="font-size:14px">${escHtml(tr.note)}</p>` : ""}<p style="font-size:12px;color:#777">Tracking can take a day to show after the courier collects the parcel.</p>` : ""}</div>`
+  });
+}
+
+// Seller's sales per day (in the seller's own time zone) and best sellers, for the dashboard chart
+async function salesStats(env, request) {
+  const u = await requireUser(env, request);
+  const q = new URL(request.url).searchParams;
+  const days = Math.min(Math.max(parseInt(q.get("days") || "30", 10) || 30, 7), 90);
+  const tz = Math.min(Math.max(parseInt(q.get("tz") || "0", 10) || 0, -840), 840);
+  const shift = `${-tz} minutes`;
+  const since = new Date(Date.now() - (days + 1) * 864e5).toISOString();
+  const { results: daily } = await env.DB.prepare(
+    `SELECT date(created_at, ?2) AS day, currency, SUM(gross_minor - refunded_minor) AS net, COUNT(*) AS n
+     FROM transactions WHERE owner_id = ?1 AND created_at >= ?3 AND status != 'failed' GROUP BY day, currency`
+  ).bind(u.id, shift, since).all();
+  const { results: top } = await env.DB.prepare(
+    `SELECT t.item_id, COALESCE(i.name, t.description) AS name, t.currency, SUM(t.gross_minor - t.refunded_minor) AS net, COUNT(*) AS n
+     FROM transactions t LEFT JOIN items i ON i.id = t.item_id
+     WHERE t.owner_id = ?1 AND t.created_at >= ?2 AND t.status != 'failed' GROUP BY t.item_id, t.currency ORDER BY net DESC LIMIT 10`
+  ).bind(u.id, since).all();
+  return json({
+    days,
+    daily: daily.map((r) => ({ day: r.day, currency: r.currency, amount: toMajor(r.net, r.currency), orders: r.n })),
+    top: top.map((r) => ({ item_id: r.item_id, name: r.name || "Payment", currency: r.currency, amount: toMajor(r.net, r.currency), orders: r.n }))
+  });
+}
+// Buyer's own purchases: everything paid with their (confirmed) account email, newest first
+async function myOrders(env, request) {
+  const u = await requireUser(env, request);
+  if (!u.email_verified) return json({ needs_verify: true, orders: [], subscriptions: [] });
+  const base = appUrl(env, request);
+  const { results: tx } = await env.DB.prepare(
+    `SELECT t.*, i.name AS item_name, i.type AS i_type, COALESCE(o.business_name, o.full_name) AS seller, o.username AS seller_username
+     FROM transactions t LEFT JOIN items i ON i.id = t.item_id LEFT JOIN users o ON o.id = t.owner_id
+     WHERE t.payer_email = ? COLLATE NOCASE AND t.subscription_id IS NULL ORDER BY t.created_at DESC LIMIT 200`
+  ).bind(u.email).all();
+  const { results: subs } = await env.DB.prepare(
+    `SELECT s.*, i.name AS item_name, COALESCE(o.business_name, o.full_name) AS seller, o.username AS seller_username
+     FROM subscriptions s LEFT JOIN items i ON i.id = s.item_id LEFT JOIN users o ON o.id = s.owner_id
+     WHERE (s.payer_user_id = ? OR s.payer_email = ? COLLATE NOCASE) AND s.status != 'pending' ORDER BY s.created_at DESC LIMIT 100`
+  ).bind(u.id, u.email).all();
+  return json({
+    orders: tx.map((t) => {
+      const tr = t.ship_status === "shipped" ? trackingFor(t.ship_carrier, t.ship_tracking, null) : null;
+      return {
+        id: t.id,
+        created_at: t.created_at,
+        item: t.item_name || t.description,
+        seller: t.seller || "Seller",
+        seller_username: t.seller_username || null,
+        amount: toMajor(t.gross_minor, t.currency),
+        currency: t.currency,
+        status: t.status,
+        refunded_amount: toMajor(t.refunded_minor || 0, t.currency),
+        ship_status: t.ship_status,
+        ship_carrier: t.ship_carrier,
+        ship_tracking: t.ship_tracking,
+        tracking_url: tr ? tr.url : null,
+        tracking_label: tr ? tr.label : null,
+        tracking_note: tr ? tr.note : null,
+        download_url: t.download_token && t.status !== "refunded" ? `${base}/api/download/${t.download_token}` : null
+      };
+    }),
+    subscriptions: subs.map((r) => ({
+      id: r.id,
+      item: r.item_name || "Subscription",
+      seller: r.seller || "Seller",
+      seller_username: r.seller_username || null,
+      amount: toMajor(r.amount_minor, r.currency),
+      currency: r.currency,
+      cycle: r.cycle,
+      status: r.status,
+      created_at: r.created_at,
+      cancel_url: r.cancel_token && (r.status === "active" || r.status === "past_due") ? cancelUrl(env, r) : null
+    }))
   });
 }
 
@@ -691,7 +769,9 @@ var RESERVED = /* @__PURE__ */ new Set([
   "null",
   "undefined",
   "root",
-  "system"
+  "system",
+  "developers",
+  "orders"
 ]);
 var USERNAME_RE = /^[a-z0-9](?:[a-z0-9_]{1,28}[a-z0-9])?$/;
 function cleanUsername(raw) {
@@ -1003,6 +1083,7 @@ async function newOrder(env, request, provider) {
   await guardPayer(env, request);
   const item = await payableItem(env, b.item_id);
   if (item.type === "sub") throw bad("Subscriptions use the subscribe button", "use_subscription");
+  if (item.stock != null && item.stock <= 0) throw bad("Sorry, this is sold out.", "sold_out");
   let itemAmount = priceFor(env, item, b.amount);
   if (itemAmount <= 0) throw bad("Invalid amount");
   let discount = null, discountMinor = 0;
@@ -1019,6 +1100,11 @@ async function newOrder(env, request, provider) {
   const amount = itemAmount + shipFee;
   const payer_name = str(b.payer_name, { max: 120, field: "Your name" }) || null;
   const payer_email = b.payer_email ? emailOf(b.payer_email) : null;
+  // Every buyer gets a receipt (and the seller has proof if there is a dispute). The seller charging in person from their own dashboard may skip it.
+  if (!payer_email) {
+    const viewer = await getSessionUser(env, request).catch(() => null);
+    if (!viewer || viewer.id !== item.user_id) throw bad("Enter your email for the receipt", "email_required");
+  }
   const payer_note = str(b.payer_note, { max: 300, field: "Message" }) || null;
   const ship_json = ship ? JSON.stringify(ship) : null;
   const order = {
@@ -1109,6 +1195,7 @@ async function recordPayment(env, ctx, order, p) {
   await env.DB.batch(stmts);
   const txn = await env.DB.prepare("SELECT * FROM transactions WHERE provider = ? AND provider_ref = ?").bind(p.provider, p.providerRef).first();
   if (txn.id === txnId) {
+    await env.DB.prepare("UPDATE items SET stock = stock - 1 WHERE id = ? AND stock IS NOT NULL AND stock > 0").bind(order.item_id).run();
     const method = "Card";
     const business = owner?.business_name || owner?.full_name || "GalaxyVy";
     await enqueueWebhook(env, ctx, txn.owner_id, "payment.succeeded", {
@@ -2072,6 +2159,8 @@ var itemView = (i) => ({
   profile_plan: !!i.profile_plan,
   hidden: !!i.hidden,
   is_private: i.type === "lnk" || !!i.is_private,
+  stock: i.stock == null ? null : i.stock,
+  sold_out: i.stock != null && i.stock <= 0,
   fans_only: !!i.fans_only,
   locked: false,
   ship_required: !!i.ship_required,
@@ -2249,10 +2338,11 @@ async function createItemFor(env, userId, b, source) {
     ship_fee = toMinor(b.ship_fee, currency);
     if (ship_fee < 0 || ship_fee > maxPaymentMinor(env, currency)) throw bad("Invalid shipping fee");
   }
+  const stock = type === "sub" ? null : cleanStock(b.stock);
   const id = newId();
   await env.DB.prepare(
-    `INSERT INTO items (id, user_id, type, name, description, note, amount_minor, currency, cycle, custom_amount, expires_at, source, image_key, ship_required, ship_fee_minor, file_key, is_private, profile_plan)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    `INSERT INTO items (id, user_id, type, name, description, note, amount_minor, currency, cycle, custom_amount, expires_at, source, image_key, ship_required, ship_fee_minor, file_key, is_private, profile_plan, stock)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
   ).bind(
     id,
     userId,
@@ -2271,9 +2361,25 @@ async function createItemFor(env, userId, b, source) {
     ship_fee,
     file_key,
     type === "sub" && b.private ? 1 : 0,
-    type === "sub" && b.profile_plan ? 1 : 0
+    type === "sub" && b.profile_plan ? 1 : 0,
+    stock
   ).run();
   return env.DB.prepare("SELECT * FROM items WHERE id = ?").bind(id).first();
+}
+// Stock: empty = unlimited, otherwise a whole number 0..1,000,000
+function cleanStock(v) {
+  if (v === null || v === void 0 || v === "") return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0 || n > 1e6) throw bad("Stock must be a whole number (or leave it empty for unlimited)");
+  return n;
+}
+async function setStock(env, request, id) {
+  const u = await requireUser(env, request);
+  const b = await readJson(request);
+  const stock = cleanStock(b.stock);
+  const r = await env.DB.prepare("UPDATE items SET stock = ? WHERE id = ? AND user_id = ? AND type != 'sub' AND deleted_at IS NULL").bind(stock, String(id).slice(0, 64), u.id).run();
+  if (!r.meta.changes) throw notFound("Item not found");
+  return json({ ok: true, stock });
 }
 // A photo post with no price: public, or for subscribers only
 async function createPost(env, userId, b) {
@@ -3316,6 +3422,10 @@ async function route(request, env, ctx) {
       return publicConfig(env);
     case "POST /api/human":
       return verifyHuman(env, request);
+    case "GET /api/stats/sales":
+      return salesStats(env, request);
+    case "GET /api/me/orders":
+      return myOrders(env, request);
     case "GET /api/me":
       return me(env, request);
     case "PATCH /api/me":
@@ -3417,6 +3527,7 @@ async function route(request, env, ctx) {
   const [, res, rid] = seg;
   if (seg[0] === "api" && rid) {
     if (res === "items" && m === "DELETE" && seg.length === 3) return deleteItem(env, request, rid);
+    if (res === "items" && m === "PATCH" && seg[3] === "stock") return setStock(env, request, rid);
     if (res === "subscriptions" && m === "POST" && seg[3] === "cancel") return merchantCancel(env, request, rid);
     if (res === "transactions" && m === "POST" && seg[3] === "ship") return markShipped(env, request, rid, ctx);
     if (res === "codes" && seg.length === 3 && m === "PATCH") return updateCode(env, request, rid);
@@ -3455,6 +3566,7 @@ var index_default = {
     if (request.method === "GET" || request.method === "HEAD") {
       try {
         if (p === "/offline") return env.ASSETS.fetch(request);
+        if (p === "/developers" || p === "/developers/") return env.ASSETS.fetch(new Request(new URL("/developers", u0), request));
         { const pm = POLICY_PATH.exec(p); if (pm) return await policyPage(env, request, pm[1].toLowerCase()); }
         if (p === "/" || p === "/index.html" || PAGE_PATH.test(p)) return await page(env, request);
         if (p === "/robots.txt") return robots(env, request);

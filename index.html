@@ -812,6 +812,21 @@ tbody tr:hover td{background:var(--bg);}
 .emb-prev{background:#f3f4f6;border-radius:12px;padding:1.4rem;text-align:center;margin:.3rem 0 .9rem}
 .emb-help{margin-top:.9rem;font-size:.8rem;color:var(--ink2)}.emb-help summary{cursor:pointer;font-weight:600}.emb-help p{margin:.45rem 0}
 .co-xp{margin-bottom:.8rem}.co-or{display:flex;align-items:center;gap:.6rem;margin-top:.8rem;color:var(--ink3);font-size:.72rem}.co-or::before,.co-or::after{content:"";flex:1;height:1px;background:var(--bord)}
+.lnk-btn{background:none;border:0;padding:0;color:var(--acc);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline}
+.co-soldout{display:inline-block;margin-top:.6rem;background:#fee2e2;color:#b91c1c;font-weight:800;padding:.35rem .8rem;border-radius:999px}.co-left{display:inline-block;margin-top:.6rem;background:rgba(255,255,255,.2);font-weight:700;font-size:.8rem;padding:.25rem .7rem;border-radius:999px}
+.ig-tile{position:relative}.ig-sold{position:absolute;top:6px;left:6px;background:rgba(185,28,28,.92);color:#fff;font-size:.66rem;font-weight:800;padding:.18rem .5rem;border-radius:999px;pointer-events:none}
+.mo-card{background:var(--surf);border:1px solid var(--bord);border-radius:14px;padding:.9rem 1rem;margin-bottom:.7rem;max-width:640px}
+.mo-top{display:flex;justify-content:space-between;gap:.8rem}.mo-item{font-weight:700}.mo-meta{font-size:.78rem;color:var(--ink3);margin-top:.15rem}.mo-meta a{color:var(--acc)}
+.mo-amt{font-weight:800;white-space:nowrap;text-align:right}.mo-pills{margin-top:.5rem;display:flex;gap:.35rem;flex-wrap:wrap}.mo-acts{margin-top:.6rem;display:flex;gap:.4rem;flex-wrap:wrap}.mo-acts a{text-decoration:none}
+.mo-h{font-weight:800;margin:1rem 0 .5rem;font-size:.85rem;color:var(--ink2)}.mo-empty{color:var(--ink3);padding:1.5rem 0;max-width:520px}
+.sales-card{background:var(--surf);border:1px solid var(--bord);border-radius:16px;padding:1rem 1rem .8rem;margin:1rem 0}
+.sales-hd{display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:flex-start}.sales-ttl{font-weight:800;font-size:1rem}.sales-sum{font-size:.82rem;color:var(--ink2);margin-top:.15rem}
+.sales-ctl{display:flex;gap:.4rem;align-items:center}.sales-ctl select{padding:.35rem .5rem;border:1px solid var(--bord);border-radius:8px;background:var(--surf);color:var(--ink);font-size:.8rem}
+.sales-rng{display:flex;border:1px solid var(--bord);border-radius:9px;overflow:hidden}.sales-rng button{border:0;background:none;color:var(--ink2);padding:.38rem .6rem;font-size:.78rem;font-weight:600;cursor:pointer;min-height:32px}.sales-rng button.on{background:var(--al);color:var(--acc)}
+.sales-fig{position:relative;height:170px;margin-top:.7rem}.sales-fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.sales-tip{position:absolute;transform:translateX(-50%);background:var(--ink);color:var(--surf);font-size:.74rem;line-height:1.35;padding:.35rem .55rem;border-radius:8px;pointer-events:none;white-space:nowrap;z-index:2}
+.sales-ttl2{font-weight:700;font-size:.8rem;margin:.9rem 0 .4rem;color:var(--ink2)}.st-row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:.6rem;align-items:center;padding:.28rem 0;font-size:.8rem}
+.st-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st-bar{height:8px;background:var(--s2,rgba(127,127,127,.12));border-radius:4px;overflow:hidden}.st-bar i{display:block;height:100%;background:var(--acc);border-radius:4px}.st-val{font-weight:700;white-space:nowrap;text-align:right}.st-val span{font-weight:400;color:var(--ink3)}
 </style>
 </head>
 <body>
@@ -1451,6 +1466,8 @@ async function renderUserDash() {
     <button class="sbb" onclick="spU('p-txn',this)"><span class="si">💰</span>Transactions</button>
     <button class="sbb" onclick="spU('p-wd',this)"><span class="si">🏦</span>Withdraw</button>
     <button class="sbb" onclick="spU('p-ref',this)"><span class="si">👥</span>Referrals</button>
+    <div class="sb-lbl">Buying</div>
+    <button class="sbb" onclick="spU('p-orders',this)"><span class="si">🛍️</span>My orders</button>
     <div class="sb-lbl">Developers</div>
     <button class="sbb" onclick="spU('p-api',this)"><span class="si">⚡</span>API Keys</button>`;
 
@@ -1512,6 +1529,15 @@ async function renderUserDash() {
       </div>
 
       <!-- Feed -->
+      <div class="sales-card" id="sales-card" hidden>
+        <div class="sales-hd">
+          <div><div class="sales-ttl">Sales</div><div class="sales-sum" id="sales-sum"></div></div>
+          <div class="sales-ctl"><select id="sales-cur" aria-label="Currency" onchange="drawSales()" hidden></select>
+            <div class="sales-rng" role="group" aria-label="Time range"><button data-d="7">7d</button><button data-d="30" class="on">30d</button><button data-d="90">90d</button></div></div>
+        </div>
+        <div class="sales-fig" id="sales-fig"><svg id="sales-svg" role="img" aria-label="Sales per day"></svg><div class="sales-tip" id="sales-tip" hidden></div></div>
+        <div class="sales-top" id="sales-top"></div>
+      </div>
       <div class="feed-tabs" id="feed-tabs">
         <button class="feed-tab" data-tab="following" onclick="loadWallFeed('following')">Following</button>
         <button class="feed-tab" data-tab="discover" onclick="loadWallFeed('discover')">Discover</button>
@@ -1564,6 +1590,7 @@ async function renderUserDash() {
           <div class="fg"><label class="ship-toggle"><input type="checkbox" id="nc-ship" onchange="shipToggle('nc')"><span>📦 Needs shipping — ask the buyer for a delivery address</span></label>
             <div class="ship-fee-wrap" id="nc-sf-wrap" style="display:none"><label>Shipping fee (optional)</label><input type="number" id="nc-sf" placeholder="0.00 = free shipping" min="0" step="0.01"><div class="photo-hint">Added to the price at checkout. The <span class="fee-pct">19%</span> platform fee applies to the total.</div></div></div>
           <div class="fg"><label>Photo (optional)</label><div class="photo-pick"><div class="photo-thumb" id="nc-ph-th">📷</div><div><button type="button" class="bxs" onclick="pickPhoto('nc')">Add photo</button> <button type="button" class="bxs rd" id="nc-ph-rm" style="display:none" onclick="clearPhoto('nc')">Remove</button><div class="photo-hint">Shown in your followers’ feed and on the payment page. Collections with a photo can also appear in Discover.</div></div></div></div>
+          <div class="fg" id="nc-stock-wrap"><label>Stock (optional)</label><input type="number" id="nc-stock" min="0" max="1000000" step="1" inputmode="numeric" placeholder="Unlimited"><div class="photo-hint">How many you have. It goes down with each sale, and buyers see “Sold out” at 0.</div></div>
           <div class="fg"><label>Digital file (optional)</label><div class="photo-pick"><div class="photo-thumb" id="nc-fl-th">📎</div><div><button type="button" class="bxs" onclick="pickFile('nc')">Add file</button> <button type="button" class="bxs rd" id="nc-fl-rm" style="display:none" onclick="clearFile('nc')">Remove</button><div class="photo-hint" id="nc-fl-name">PDF, ebook, music, zip… (max 25 MB). Buyers get a download link right after paying.</div></div></div></div>
           <div class="fg"><label>Description</label><textarea id="nc-d" placeholder="What is this for?"></textarea></div>
           <div class="fee-note" id="nc-fee"></div>
@@ -1631,6 +1658,7 @@ async function renderUserDash() {
           <div class="fg" id="nl-ship-wrap"><label class="ship-toggle"><input type="checkbox" id="nl-ship" onchange="shipToggle('nl')"><span>📦 Needs shipping — ask the buyer for a delivery address</span></label>
             <div class="ship-fee-wrap" id="nl-sf-wrap" style="display:none"><label>Shipping fee (optional)</label><input type="number" id="nl-sf" placeholder="0.00 = free shipping" min="0" step="0.01"><div class="photo-hint">Added to the price at checkout. The <span class="fee-pct">19%</span> platform fee applies to the total.</div></div></div>
           <div class="fg"><label>Photo (optional)</label><div class="photo-pick"><div class="photo-thumb" id="nl-ph-th">📷</div><div><button type="button" class="bxs" onclick="pickPhoto('nl')">Add photo</button> <button type="button" class="bxs rd" id="nl-ph-rm" style="display:none" onclick="clearPhoto('nl')">Remove</button><div class="photo-hint">Shown in your followers’ feed and on the payment page.</div></div></div></div>
+          <div class="fg" id="nl-stock-wrap"><label>Stock (optional)</label><input type="number" id="nl-stock" min="0" max="1000000" step="1" inputmode="numeric" placeholder="Unlimited"><div class="photo-hint">How many you have. It goes down with each sale, and buyers see “Sold out” at 0.</div></div>
           <div class="fg" id="nl-fl-wrap"><label>Digital file (optional)</label><div class="photo-pick"><div class="photo-thumb" id="nl-fl-th">📎</div><div><button type="button" class="bxs" onclick="pickFile('nl')">Add file</button> <button type="button" class="bxs rd" id="nl-fl-rm" style="display:none" onclick="clearFile('nl')">Remove</button><div class="photo-hint" id="nl-fl-name">PDF, ebook, music, zip… (max 25 MB). Buyers get a download link right after paying.</div></div></div></div>
           <div class="fg"><label id="nl-no-l">Description (optional)</label><textarea id="nl-no" placeholder="What is this for?"></textarea></div>
           <div class="fee-note" id="nl-fee"></div>
@@ -1662,6 +1690,11 @@ async function renderUserDash() {
         <button class="ba" id="dc-btn" onclick="createCode()">Create code</button>
       </div>
       <div class="tw mt2"><table><thead><tr><th>Code</th><th>Discount</th><th>Used</th><th>Expires</th><th>Status</th><th></th></tr></thead><tbody id="dc-list"><tr><td colspan="6" style="text-align:center;padding:1.4rem;color:var(--ink3)">Loading…</td></tr></tbody></table></div>
+    </div>
+    <!-- MY ORDERS (as a buyer) -->
+    <div class="panel" id="p-orders">
+      <div class="pt">My orders</div><div class="ps">Everything you bought with your account email: receipts, downloads and tracking</div>
+      <div id="mo-list"><div class="mo-empty">Loading…</div></div>
     </div>
     <!-- TRANSACTIONS -->
     <div class="panel" id="p-txn">
@@ -1781,7 +1814,7 @@ async function renderUserDash() {
         <div class="api-key-warn">⚠️ Keep your API keys secret. Never expose them in frontend code or share publicly.</div>
       </div>
       <div class="api-docs">
-        <div class="api-docs-title">Quick Reference</div>
+        <div class="api-docs-title">Quick Reference · <a href="/developers" target="_blank" rel="noopener" style="color:var(--acc)">Full developer guide →</a></div>
         <div class="api-endpoint"><div class="api-method get">GET</div><div class="api-path">/api/v1/balance</div></div>
         <div class="api-code">curl ${location.origin}/api/v1/balance -H "Authorization: Bearer YOUR_API_KEY"</div>
         <div class="api-endpoint"><div class="api-method post">POST</div><div class="api-path">/api/v1/collections</div></div>
@@ -1836,7 +1869,8 @@ async function renderUserDash() {
     fm.innerHTML =
       '<button data-p="p-txn"><span class="fmi">💰</span>Transactions</button>' +
       '<button data-p="p-wd"><span class="fmi">🏦</span>Withdraw</button>' +
-      '<button data-p="p-ref"><span class="fmi">👥</span>Referrals</button>';
+      '<button data-p="p-ref"><span class="fmi">👥</span>Referrals</button>' +
+      '<button data-p="p-orders"><span class="fmi">🛍️</span>My orders</button>';
     fm.onclick = function(e) {
       const b = e.target.closest('button[data-p]'); if (!b) return;
       spMU(b.dataset.p, 'mn-fin');
@@ -1913,6 +1947,7 @@ async function loadUserData() {
 
   const firstName = currentProfile.full_name?.split(' ')[0] || 'there';
   if (g('h-title')) g('h-title').textContent = 'Hi, ' + firstName + ' 👋';
+  loadSales();
 }
 
 // ═══════════════════════════════════════════════
@@ -2560,9 +2595,10 @@ function cardActions(type, it, payLabel, table) {
   const key = type + ':' + it.id;
   _items[key] = {
     id: it.id, type, name: it.name, amount: +it.amount, currency: it.currency || 'USD', custom: !!it.custom_amount,
-    business: currentProfile?.business_name || currentProfile?.full_name || ''
+    business: currentProfile?.business_name || currentProfile?.full_name || '', stock: it.stock == null ? null : +it.stock
   };
-  return `${it.has_file ? '<div class="txn-sub" style="margin-bottom:.35rem">📎 Includes a digital download</div>' : ''}<div class="lb"><input readonly value="${esc(coUrl(type, it.id))}"><button data-act="copy">Copy</button></div>
+  const stockLine = type === 'sub' ? '' : `<div class="txn-sub" style="margin-bottom:.35rem">${it.stock == null ? '📦 Unlimited stock' : +it.stock <= 0 ? '<b style="color:var(--red)">⛔ Sold out</b>' : '📦 ' + (+it.stock) + ' in stock'} · <button class="lnk-btn" data-act="stock" data-key="${esc(key)}">${it.stock == null ? 'Set stock' : 'Edit'}</button></div>`;
+  return `${stockLine}${it.has_file ? '<div class="txn-sub" style="margin-bottom:.35rem">📎 Includes a digital download</div>' : ''}<div class="lb"><input readonly value="${esc(coUrl(type, it.id))}"><button data-act="copy">Copy</button></div>
       <div class="cacts mt1">
         <button class="bxs bl" data-act="pay" data-key="${esc(key)}">${payLabel}</button>
         <button class="bxs" data-act="share" data-key="${esc(key)}">Share</button>
@@ -2599,6 +2635,8 @@ document.addEventListener('click', function(e) {
     if (it.custom || it.type === 'sub') window.open(coUrl(it.type, it.id), '_blank'); else openPay(it);
   } else if (act === 'qr') {
     const it = _items[b.dataset.key]; if (it) showQR(coUrl(it.type, it.id), it.name);
+  } else if (act === 'stock') {
+    const it = _items[b.dataset.key]; if (it) openStock(it);
   } else if (act === 'embed') {
     const it = _items[b.dataset.key]; if (it) openEmbed(it);
   } else if (act === 'del') {
@@ -2691,6 +2729,109 @@ function shipCell(t) {
     <button class="bxs ship-btn" data-act="ship" data-id="${esc(t.id)}">${done ? 'Edit tracking' : 'Mark shipped'}</button>`;
 }
 // Seller marks an order shipped; the buyer gets an email with the courier and tracking number
+async function loadMyOrders() {
+  const box = g('mo-list'); if (!box) return;
+  box.innerHTML = '<div class="mo-empty">Loading…</div>';
+  let d; try { d = await api('GET', '/api/me/orders'); } catch (e) { box.innerHTML = '<div class="mo-empty">' + esc(e.message) + '</div>'; return; }
+  if (d.needs_verify) { box.innerHTML = '<div class="mo-empty">Confirm your email address first, so we know these orders are yours. Check your inbox for the link.</div>'; return; }
+  const ship = o => o.ship_status === 'shipped' ? '<span class="pill pg">📦 Shipped</span>' : o.ship_status ? '<span class="pill pgo">⏳ Preparing</span>' : '';
+  const st = o => o.status === 'refunded' ? '<span class="pill pr">Refunded</span>' : o.refunded_amount > 0 ? '<span class="pill pgo">Part refunded</span>' : '<span class="pill pg">Paid</span>';
+  const sellerLink = (n, u) => u ? '<a href="/' + encodeURIComponent(u) + '">' + esc(n) + '</a>' : esc(n);
+  const orders = (d.orders || []).map(o => `<div class="mo-card">
+      <div class="mo-top"><div><div class="mo-item">${esc(o.item)}</div><div class="mo-meta">${sellerLink(o.seller, o.seller_username)} · ${fd(o.created_at)}</div></div><div class="mo-amt">${fmtAmt(o.amount, o.currency)}</div></div>
+      <div class="mo-pills">${st(o)} ${ship(o)}</div>
+      ${o.ship_status === 'shipped' && (o.ship_carrier || o.ship_tracking) ? '<div class="mo-meta">' + esc([o.ship_carrier, o.ship_tracking].filter(Boolean).join(' · ')) + '</div>' : ''}
+      ${o.tracking_note ? '<div class="mo-meta">' + esc(o.tracking_note) + '</div>' : ''}
+      <div class="mo-acts">${o.download_url ? '<a class="bxs bl" href="' + esc(o.download_url) + '">⬇ Download</a>' : ''}${o.tracking_url ? '<a class="bxs" href="' + esc(o.tracking_url) + '" target="_blank" rel="noopener">📍 ' + esc(o.tracking_label || 'Track') + '</a>' : ''}</div>
+    </div>`).join('');
+  const subs = (d.subscriptions || []).map(r => `<div class="mo-card">
+      <div class="mo-top"><div><div class="mo-item">⭐ ${esc(r.item)}</div><div class="mo-meta">${sellerLink(r.seller, r.seller_username)} · since ${fd(r.created_at)}</div></div><div class="mo-amt">${fmtAmt(r.amount, r.currency)}<span class="mo-meta"> / ${esc(cycleWord(r.cycle))}</span></div></div>
+      <div class="mo-pills">${r.status === 'active' ? '<span class="pill pg">Active</span>' : r.status === 'past_due' ? '<span class="pill pgo">Payment failed</span>' : '<span class="pill pr">Cancelled</span>'}</div>
+      ${r.cancel_url ? '<div class="mo-acts"><a class="bxs rd" href="' + esc(r.cancel_url) + '">Cancel subscription</a></div>' : ''}
+    </div>`).join('');
+  box.innerHTML = (subs ? '<div class="mo-h">Subscriptions</div>' + subs : '') + (orders ? '<div class="mo-h">Orders</div>' + orders : '')
+    || '<div class="mo-empty">No orders yet. When you buy something on GalaxyVy with <b>' + esc(currentUser?.email || 'your email') + '</b>, it shows up here.</div>';
+}
+// ── Sales chart (dashboard home): one bar per day in the seller's time zone, one currency at a time
+let _sales = null, _salesDays = 30;
+async function loadSales() {
+  const card = g('sales-card'); if (!card) return;
+  let d; try { d = await api('GET', '/api/stats/sales?days=' + _salesDays + '&tz=' + new Date().getTimezoneOffset()); } catch (e) { return; }
+  _sales = d;
+  const curs = {}; d.daily.forEach(r => { curs[r.currency] = (curs[r.currency] || 0) + r.orders; });
+  const list = Object.keys(curs).sort((a, b) => curs[b] - curs[a]);
+  if (!list.length && _salesDays === 30) { card.hidden = true; return; }
+  card.hidden = false;
+  const sel = g('sales-cur'), prev = sel.value;
+  sel.innerHTML = list.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
+  sel.hidden = list.length < 2;
+  if (list.includes(prev)) sel.value = prev;
+  card.querySelectorAll('.sales-rng button').forEach(b => b.classList.toggle('on', +b.dataset.d === _salesDays));
+  drawSales();
+}
+function salesDays() {
+  const out = []; const now = new Date();
+  for (let i = _salesDays - 1; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i); out.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')); }
+  return out;
+}
+function drawSales() {
+  const svg = g('sales-svg'); if (!svg || !_sales) return;
+  const cur = g('sales-cur').value || (_sales.daily[0] && _sales.daily[0].currency) || 'USD';
+  const by = {}; _sales.daily.filter(r => r.currency === cur).forEach(r => { by[r.day] = r; });
+  const days = salesDays(), vals = days.map(d => (by[d] && by[d].amount) || 0), ords = days.map(d => (by[d] && by[d].orders) || 0);
+  const total = vals.reduce((a, b) => a + b, 0), n = ords.reduce((a, b) => a + b, 0);
+  g('sales-sum').innerHTML = '<b>' + esc(fmtAmt(total, cur)) + '</b> · ' + n + (n === 1 ? ' order' : ' orders') + ' · last ' + _salesDays + ' days';
+  const W = svg.clientWidth || 320, H = svg.clientHeight || 170, padL = 4, padR = 46, padT = 8, padB = 22;
+  const max = Math.max(...vals, 0), step = niceStep(max / 3 || 1), top = Math.max(step, Math.ceil(max / step) * step), lines = Math.round(top / step);
+  const pw = W - padL - padR, ph = H - padT - padB, bw = pw / days.length, gap = Math.min(2, bw * 0.25);
+  const y = v => padT + ph - (v / top) * ph;
+  const ink = 'var(--ink3)', grid = 'var(--bord)';
+  let out = '';
+  for (let k = 0; k <= lines; k++) { const v = step * k, yy = y(v); out += '<line x1="' + padL + '" x2="' + (W - padR + 4) + '" y1="' + yy + '" y2="' + yy + '" stroke="' + grid + '" stroke-width="1"/>' + (k ? '<text x="' + (W - padR + 8) + '" y="' + (yy + 4) + '" font-size="11" fill="' + ink + '">' + esc(shortAmt(v, cur)) + '</text>' : ''); }
+  vals.forEach((v, i) => {
+    if (v <= 0) return;
+    const x = padL + i * bw + gap / 2, w = Math.max(bw - gap, 1), yy = y(v), h = padT + ph - yy, r = Math.min(4, w / 2, h);
+    out += '<path d="M' + x + ',' + (padT + ph) + 'V' + (yy + r) + 'Q' + x + ',' + yy + ' ' + (x + r) + ',' + yy + 'H' + (x + w - r) + 'Q' + (x + w) + ',' + yy + ' ' + (x + w) + ',' + (yy + r) + 'V' + (padT + ph) + 'Z" fill="var(--acc)"/>';
+  });
+  const lab = i => { const d = new Date(days[i] + 'T00:00:00'); return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+  [0, Math.floor((days.length - 1) / 2), days.length - 1].forEach((i, k) => { const x = padL + i * bw + bw / 2; out += '<text x="' + x + '" y="' + (H - 6) + '" font-size="11" fill="' + ink + '" text-anchor="' + (k === 0 ? 'start' : k === 2 ? 'end' : 'middle') + '">' + esc(lab(i)) + '</text>'; });
+  out += '<rect id="sales-hit" x="' + padL + '" y="0" width="' + pw + '" height="' + (padT + ph) + '" fill="transparent"/>';
+  svg.innerHTML = out;
+  const tip = g('sales-tip'), hit = g('sales-hit');
+  const show = ev => {
+    const r = svg.getBoundingClientRect(), px = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left;
+    const i = Math.max(0, Math.min(days.length - 1, Math.floor((px - padL) / bw)));
+    tip.innerHTML = '<b>' + esc(lab(i)) + '</b><br>' + esc(fmtAmt(vals[i], cur)) + ' · ' + ords[i] + (ords[i] === 1 ? ' order' : ' orders');
+    tip.hidden = false; const tx = Math.min(Math.max(padL + i * bw + bw / 2, 60), W - 60); tip.style.left = tx + 'px'; tip.style.top = Math.max(y(vals[i]) - 46, 0) + 'px';
+  };
+  hit.addEventListener('mousemove', show); hit.addEventListener('touchstart', show, { passive: true }); hit.addEventListener('mouseleave', () => { tip.hidden = true; });
+  const topBox = g('sales-top'), items = _sales.top.filter(t => t.currency === cur).slice(0, 5), best = items.length ? items[0].amount : 1;
+  topBox.innerHTML = items.length ? '<div class="sales-ttl2">Best sellers</div>' + items.map(t => '<div class="st-row"><div class="st-name">' + esc(t.name) + '</div><div class="st-bar"><i style="width:' + Math.max(4, Math.round(t.amount / best * 100)) + '%"></i></div><div class="st-val">' + esc(fmtAmt(t.amount, cur)) + '<span> · ' + t.orders + '</span></div></div>').join('') : '';
+}
+function niceStep(x) { const p = Math.pow(10, Math.floor(Math.log10(x))); const f = x / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
+function shortAmt(v, cur) { const s = CS(cur); return v >= 1e6 ? s + (v / 1e6).toFixed(v % 1e6 ? 1 : 0) + 'M' : v >= 1e3 ? s + (v / 1e3).toFixed(v % 1e3 ? 1 : 0) + 'k' : s + Math.round(v); }
+document.addEventListener('click', function(e) { const b = e.target.closest('.sales-rng button'); if (!b) return; _salesDays = +b.dataset.d; loadSales(); });
+try { new ResizeObserver(() => { if (_sales && !g('sales-card').hidden) drawSales(); }).observe(document.documentElement); } catch (e) {}
+let _stockItem = null;
+function openStock(it) {
+  _stockItem = it;
+  g('st-name').textContent = it.name;
+  g('st-val').value = it.stock == null ? '' : it.stock;
+  g('st-save').disabled = false; g('st-save').textContent = 'Save';
+  g('st-ovl').classList.add('open'); document.body.style.overflow = 'hidden';
+  setTimeout(() => g('st-val')?.focus(), 50);
+}
+function closeStock() { g('st-ovl').classList.remove('open'); document.body.style.overflow = ''; }
+async function saveStock() {
+  const v = g('st-val').value.trim();
+  if (v !== '' && (!Number.isInteger(Number(v)) || Number(v) < 0)) { toast('Enter a whole number, or leave it empty for unlimited', 'er'); return; }
+  const b = g('st-save'); b.disabled = true; b.textContent = 'Saving…';
+  const d = await apiToast('PATCH', '/api/items/' + encodeURIComponent(_stockItem.id) + '/stock', { stock: v === '' ? null : Number(v) });
+  b.disabled = false; b.textContent = 'Save';
+  if (!d) return;
+  closeStock(); toast(d.stock == null ? 'Stock set to unlimited ✓' : d.stock === 0 ? 'Marked as sold out ✓' : 'Stock saved: ' + d.stock + ' ✓', 'ok');
+  await loadUserData();
+}
 let _shipId = null;
 // Courier suggestions: the seller's own country first (guessed from their device time zone), then the rest of the world
 const COURIERS = {
@@ -2936,7 +3077,13 @@ async function saveItem(type, body, btnId, btnText, prefix, previewKey) {
   Object.assign(body, shipSettings(prefix));
   const fl = _file[prefix];
   if (fl) body.file_key = fl.key;
-  const sig = [type, body.name, body.amount, body.currency, body.image_key || '', body.ship_required ? 'ship' + (body.ship_fee || 0) : '', body.file_key || ''].join('|');
+  const stEl = type !== 'sub' && g(prefix + '-stock');
+  if (stEl && stEl.value.trim() !== '') {
+    const n = Number(stEl.value);
+    if (!Number.isInteger(n) || n < 0) { toast('Stock must be a whole number, or leave it empty for unlimited', 'er'); stEl.focus(); return null; }
+    body.stock = n;
+  }
+  const sig = [type, body.name, body.amount, body.currency, body.image_key || '', body.ship_required ? 'ship' + (body.ship_fee || 0) : '', body.file_key || '', body.stock ?? ''].join('|');
   const pre = _previewSaved[previewKey];
   let item;
   if (pre && pre.sig === sig) {
@@ -2960,7 +3107,7 @@ async function createCol() {
   const item = await saveItem('col', { name, amount: amt, currency: cur, description: desc }, 'nc-btn', 'Save Collection');
   if (!item) return;
   showCreatedLink('Collection created!', name, coUrl('col', item.id));
-  ['nc-n', 'nc-a', 'nc-d'].forEach(id => { if (g(id)) g(id).value = ''; });
+  ['nc-n', 'nc-a', 'nc-d', 'nc-stock'].forEach(id => { if (g(id)) g(id).value = ''; });
   clearPhoto('nc'); clearShip('nc'); clearFile('nc');
   if (g('nc-pay-box')) g('nc-pay-box').style.display = 'none';
   await loadUserData();
@@ -2984,7 +3131,7 @@ function nlRepeat() { const v = gi('nl-rep'); return v && v !== 'ONE' ? v : null
 function nlRepToggle() {
   const rec = !!nlRepeat();
   // Recurring links: no shipping, files or expiry; they're paid on the checkout page
-  ['nl-ship-wrap', 'nl-fl-wrap'].forEach(id => { if (g(id)) g(id).style.display = rec ? 'none' : ''; });
+  ['nl-ship-wrap', 'nl-fl-wrap', 'nl-stock-wrap'].forEach(id => { if (g(id)) g(id).style.display = rec ? 'none' : ''; });
   if (rec) { clearShip('nl'); clearFile('nl'); }
   if (g('nl-rep-hint')) g('nl-rep-hint').style.display = rec ? '' : 'none';
   if (g('nl-e-wrap')) g('nl-e-wrap').style.display = nlPublic() || rec ? 'none' : '';
@@ -3014,7 +3161,7 @@ async function createLink() {
     : await saveItem('lnk', { name, amount: amt, currency: cur, note, expires_days }, 'nl-btn', 'Save &amp; Get Link');
   if (!item) return;
   showCreatedLink(rep ? '🔁 Recurring link ready — every ' + cycleWord(rep) + '!' : pub ? 'Link ready — it’s on your profile!' : 'Private payment link ready!', name, coUrl(type, item.id));
-  ['nl-n', 'nl-a', 'nl-no'].forEach(id => { if (g(id)) g(id).value = ''; });
+  ['nl-n', 'nl-a', 'nl-no', 'nl-stock'].forEach(id => { if (g(id)) g(id).value = ''; });
   clearPhoto('nl'); clearShip('nl'); clearFile('nl');
   if (g('nl-pay-box')) g('nl-pay-box').style.display = 'none';
   await loadUserData();
@@ -3496,7 +3643,7 @@ async function initCheckout(type, id) {
         <div class="co-fields">
           <label class="co-lbl" for="co-name">Your details (shared with the seller)</label>
           <input type="text" id="co-name" placeholder="Your full name" autocomplete="name" maxlength="120">
-          <input type="email" id="co-email" placeholder="Email for your receipt${isSub ? '' : ' (optional)'}" autocomplete="email">
+          <input type="email" id="co-email" placeholder="Email for your receipt" autocomplete="email" required>
           ${item.ship_required ? `<label class="co-lbl" style="margin-top:.35rem">📦 Delivery address</label>
           <div class="co-ship">
             <input type="tel" id="co-s-phone" placeholder="Phone number" autocomplete="tel" maxlength="40">
@@ -3514,6 +3661,12 @@ async function initCheckout(type, id) {
     </div>`;
 
   if (seller && seller.can_pay === false) { const pay = g('co-pay'), cb = g('co-confirm-btn'); if (pay) pay.style.display = 'none'; if (cb) cb.style.display = 'none'; return; }
+  if (item.sold_out) {
+    const pay = g('co-pay'), cb = g('co-confirm-btn'); if (pay) pay.style.display = 'none'; if (cb) cb.style.display = 'none';
+    const hd = document.querySelector('#co-card .co-hd'); if (hd) hd.insertAdjacentHTML('beforeend', '<div class="co-soldout">⛔ Sold out</div>');
+    return;
+  }
+  if (item.stock != null && item.stock <= 5) { const hd = document.querySelector('#co-card .co-hd'); if (hd) hd.insertAdjacentHTML('beforeend', '<div class="co-left">Only ' + (+item.stock) + ' left</div>'); }
   // Custom-amount links render buttons only after the payer confirms an amount
   if (!isCustomAmt) renderCheckoutButtons();
 }
@@ -3629,7 +3782,7 @@ function coWalletInit() {
   ece.mount(box);
   ece.on('ready', function(e) { const m = e.availablePaymentMethods || {}; wrap.hidden = !(m.applePay || m.googlePay); });
   ece.on('click', function(e) {
-    const payer = coPayer(isSub);
+    const payer = coPayer(true);
     if (!payer) return;                       // missing name, email or address: the wallet sheet does not open
     const amt = coTotalMinor();
     if (amt < minMinor) { toast('Enter an amount of at least ' + fmtAmt(minPay(cur), cur), 'er'); return; }
@@ -3671,7 +3824,7 @@ async function coCardPay() {
   const sd = _SE['co-sc'];
   if (!sd) { toast('Card payments are not available right now', 'er'); return; }
   const isSub = coCtx.type === 'sub';
-  const payer = coPayer(isSub);
+  const payer = coPayer(true);
   if (!payer) return;
   const email = payer.payer_email || '';
   const btn = g('co-sc-btn'), err = g('co-sc-err');
@@ -4142,6 +4295,7 @@ function spU(id, btn) {
   document.querySelectorAll('.sbb').forEach(b => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
   if (id === 'p-api') { loadApiKey(); loadWebhookUrl(); }
+  if (id === 'p-orders') loadMyOrders();
 }
 function toggleFinMenu(e) { if (e) e.stopPropagation(); g('fin-menu')?.classList.toggle('open'); }
 function closeFinMenu() { g('fin-menu')?.classList.remove('open'); }
@@ -4152,6 +4306,7 @@ function spMU(pid, bid) {
   document.querySelectorAll('.mnb').forEach(b => b.classList.remove('active'));
   g(bid)?.classList.add('active');
   if (pid === 'p-api') { loadApiKey(); loadWebhookUrl(); }
+  if (pid === 'p-orders') loadMyOrders();
 }
 function spA(id, btn) {
   document.querySelectorAll('#dash-dm .panel').forEach(p => p.classList.remove('active'));
@@ -4785,6 +4940,17 @@ document.addEventListener('keydown', e => {
   </div>
 </div>
 
+<!-- ══ STOCK ══ -->
+<div class="ep-ovl" id="st-ovl" onclick="if(event.target===this)closeStock()">
+  <div class="ep-box">
+    <div class="ep-title">📦 Stock</div>
+    <div class="photo-hint" id="st-name" style="margin-bottom:.7rem"></div>
+    <div class="fg"><label>How many do you have?</label><input type="number" id="st-val" min="0" max="1000000" step="1" inputmode="numeric" placeholder="Unlimited" onkeydown="if(event.key==='Enter')saveStock()"></div>
+    <div class="photo-hint" style="margin-bottom:.9rem">Leave empty for unlimited. Enter 0 to show “Sold out”. It goes down by 1 with every sale.</div>
+    <button class="ba" id="st-save" onclick="saveStock()" style="width:100%">Save</button>
+  </div>
+</div>
+
 <!-- ══ MARK SHIPPED ══ -->
 <div class="ep-ovl" id="sp-ovl" onclick="if(event.target===this)closeShip()">
   <div class="ep-box">
@@ -4973,6 +5139,7 @@ async function initProfile(refCode) {
     tile.className = 'ig-tile';
     tile.title = item.is_post ? (item.locked ? 'Subscribers only' : (item.description || '')) : item.name;
     tile.appendChild(postVisual(item, 'ig-tile-price'));
+    if (item.sold_out) tile.insertAdjacentHTML('beforeend', '<span class="ig-sold">Sold out</span>');
     tile.onclick = function() { location.href = coUrl(item.type, item.id); };
     grid.appendChild(tile);
   });
