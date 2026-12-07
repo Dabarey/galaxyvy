@@ -1041,6 +1041,7 @@ async function addComment(env, request, itemId) {
   await rateLimit(env, `comment:${u.id}`, 30, 36e5);
   const b = await readJson(request);
   const body = str(b.body, { max: 300, required: true, field: "Comment" });
+  checkLinks(body, "comment");
   const id = newId();
   await env.DB.prepare("INSERT INTO comments (id, item_id, user_id, body) VALUES (?,?,?,?)").bind(id, itemId, u.id, body).run();
   const c = await env.DB.prepare(
@@ -2530,9 +2531,24 @@ async function setStock(env, request, id) {
   if (!r.meta.changes) throw notFound("Item not found");
   return json({ ok: true, stock });
 }
+// Links in posts and comments: only YouTube and Google Drive. WhatsApp and every other link are refused,
+// so posts can't be used to move buyers off GalaxyVy or to spread spam.
+var LINK_ALLOWED_HOSTS = /^(?:(?:www\.|m\.)?youtube\.com|youtu\.be|drive\.google\.com)$/i;
+var LINK_TLDS = "com|net|org|lk|me|io|co|ly|gl|link|app|site|info|xyz|gg|tv|uk|biz|online|store|shop|cc|ws|tk|ml|ga|cf|gq|ai|de|ru|cn";
+var URL_IN_TEXT = new RegExp(`(?:https?:\\/\\/[^\\s<>"']+|\\b(?:www\\.)?(?:[a-z0-9-]+\\.)+(?:${LINK_TLDS})\\b(?:\\/[^\\s<>"']*)?)`, "gi");
+function checkLinks(text, field) {
+  if (!text) return;
+  if (/wa\s*\.\s*me|whats\s*app\s*\.\s*com|chat\s*\.\s*whatsapp|api\s*\.\s*whatsapp/i.test(text)) throw bad(`WhatsApp links aren't allowed in ${field}s. Buyers can message you on GalaxyVy instead.`, "link_not_allowed");
+  for (const m of text.match(URL_IN_TEXT) || []) {
+    let host = "";
+    try { host = new URL(/^https?:/i.test(m) ? m : "https://" + m).hostname; } catch { host = m; }
+    if (!LINK_ALLOWED_HOSTS.test(host)) throw bad(`Only YouTube and Google Drive links can go in ${field}s. Please remove: ${m.slice(0, 60)}`, "link_not_allowed");
+  }
+}
 // A post with no price (photo, short video and/or caption): public, or for subscribers only
 async function createPost(env, userId, b) {
   const caption = str(b.description, { max: 1000, field: "Caption" }) || null;
+  checkLinks(caption, "caption");
   const image_key = b.image_key ? await ownedKey(env, userId, b.image_key, "post", POST_KEY_RE) : null;
   const video = b.video_key ? await ownedKey(env, userId, b.video_key, "post", VIDEO_KEY_RE) : null;
   if (!image_key && !caption && !video) throw bad("Add a photo, a video or a caption");

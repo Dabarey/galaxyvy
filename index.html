@@ -1576,7 +1576,8 @@ async function renderUserDash() {
         <h3>New post</h3>
         <div class="fg"><label>Photo</label><div class="photo-pick"><div class="photo-thumb" id="np-ph-th">📷</div><div><button type="button" class="bxs" onclick="pickPostPhoto()">Add photo</button> <button type="button" class="bxs rd" id="np-ph-rm" style="display:none" onclick="clearPhoto('np')">Remove</button><div class="photo-hint">JPG, PNG or WebP. Locked photos are never shown to people who aren't subscribed.</div></div></div></div>
         <div class="fg"><label>Video <span style="font-weight:500;color:var(--ink3)">(optional, up to 6 seconds)</span></label><div class="photo-pick"><div class="photo-thumb" id="np-v-th">🎬</div><div><button type="button" class="bxs" onclick="pickPostVideo()">Add video</button> <button type="button" class="bxs rd" id="np-v-rm" style="display:none" onclick="clearPostVideo()">Remove</button><div class="photo-hint" id="np-v-hint">A short clip from your phone camera (MP4 or MOV, max 20 MB).</div></div></div></div>
-        <div class="fg"><label>Caption</label><textarea id="np-d" maxlength="1000" placeholder="Write a caption…"></textarea></div>
+        <div class="fg"><label>Caption</label><textarea id="np-d" maxlength="1000" placeholder="Write a caption…"></textarea>
+          <div class="photo-hint">You can add YouTube and Google Drive links. Other links (WhatsApp, Telegram, other sites) aren't allowed.</div></div>
         <div class="fg"><label class="ship-toggle"><input type="checkbox" id="np-fans" checked onchange="npHint()"><span>🔒 Subscribers only — only people who pay for one of your subscription plans can see it</span></label>
           <div class="photo-hint" id="np-hint"></div></div>
         <button class="ba" id="npost-btn" onclick="createPost()">Post</button>
@@ -2012,6 +2013,13 @@ function priceLabel(item) {
   return fmtAmt(item.amount, item.currency) + (item.type === 'sub' ? ' / ' + cycleWord(item.cycle) : '');
 }
 function playBadge() { const p = document.createElement('div'); p.className = 'play-badge'; p.setAttribute('aria-label', 'Video'); p.textContent = '▶'; return p; }
+// Captions may hold YouTube and Google Drive links (the server refuses all others); make those tappable
+function linkifySafe(text) {
+  return esc(text).replace(/\b((?:https?:\/\/)?(?:(?:www\.|m\.)?youtube\.com|youtu\.be|drive\.google\.com)\/[^\s<>"']*)/gi, function(m) {
+    const href = /^https?:/i.test(m) ? m : 'https://' + m;
+    return '<a href="' + href + '" target="_blank" rel="noopener nofollow ugc">' + m + '</a>';
+  });
+}
 // A post's short video: muted, looping, plays inline like a moving photo
 function videoTag(src, cls, controls) {
   return `<video class="${cls}" src="${esc(src)}#t=0.1" muted loop playsinline preload="metadata"${controls ? ' controls autoplay' : ''}></video>`;
@@ -3539,7 +3547,7 @@ function renderPostPage(d) {
       : (item.video ? videoTag(item.video, 'co-vid', true) : '') + (item.image ? `<img class="co-img" src="${esc(item.image)}" alt="${esc(item.name || "Product photo")}">` : '')}
     <div class="co-hd">
       ${coSellerHtml(seller)}
-      ${item.locked ? '' : (item.description ? `<div class="desc" style="white-space:pre-wrap">${esc(item.description)}</div>` : '')}
+      ${item.locked ? '' : (item.description ? `<div class="desc" style="white-space:pre-wrap">${linkifySafe(item.description)}</div>` : '')}
       ${!item.locked && item.fans_only ? '<div class="co-dl">⭐ Subscribers-only post</div>' : ''}
     </div>
     <div class="co-bd">
