@@ -1,3 +1,4 @@
+import { handleSandbox } from "./sandbox.js";
 // src/lib.js
 var HttpError = class extends Error {
   constructor(status, message, code) {
@@ -786,6 +787,7 @@ async function googleCallback(env, request, ctx) {
 
 // src/extras.js
 var RESERVED = /* @__PURE__ */ new Set([
+  "sandbox",
   "api",
   "webhooks",
   "admin",
@@ -3673,6 +3675,8 @@ async function handleRequest(request, env, ctx) {
         && (request.method === "GET" || request.method === "HEAD") && !p.startsWith("/api/") && !p.startsWith("/webhooks/")) {
       return Response.redirect(`https://${env.CANONICAL_HOST}${p}${u0.search}`, 301);
     }
+    // GalaxyVy Pay test-mode sandbox: its own code and database, no Stripe
+    if (p === "/sandbox" || p.startsWith("/sandbox/")) return handleSandbox(request, env);
     if (request.method === "GET" || request.method === "HEAD") {
       try {
         if (p === "/offline") return env.ASSETS.fetch(request);

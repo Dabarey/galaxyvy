@@ -28,6 +28,11 @@
       "binding": "DB",
       "database_name": "galaxyvy",
       "database_id": "f3269812-8080-4780-86ce-fa31e937398a"
+    },
+    {
+      "binding": "SBX_DB",
+      "database_name": "galaxyvy-pay-sandbox",
+      "database_id": "b29125ad-4a48-4aa5-af36-8ffc644125d1"
     }
   ],
 

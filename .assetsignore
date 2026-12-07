@@ -13,3 +13,5 @@ migrations
 .wrangler
 .dev.vars*
 .gitignore
+sandbox.js
+sandbox
