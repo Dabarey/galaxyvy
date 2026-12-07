@@ -4461,7 +4461,7 @@ function copyText(text) {
   else fallback();
 }
 function empt(ic, msg) { return `<div class="empty" style="grid-column:1/-1"><div class="empty-ic">${ic}</div><p>${msg}</p></div>`; }
-function coUrl(type, id) { return location.origin + location.pathname + '?pay=' + type + ':' + id; }
+function coUrl(type, id) { return location.origin + '/?pay=' + type + ':' + id; }
 function updateFlag(selId, flagId) { const cur = g(selId)?.value; const el = g(flagId); if (el) el.textContent = CF(cur); }
 function showErr(id, msg) { const el = g(id); if (!el) return; el.textContent = msg; el.classList.remove('hidden'); }
 function hideErr(id) { const el = g(id); if (!el) return; el.classList.add('hidden'); }
@@ -4607,7 +4607,7 @@ else boot();
     <details><summary>Why do I need to verify my identity?</summary><p>Before your first withdrawal we ask for a photo of your passport, national ID card or driving licence and a quick selfie. It takes about 2 minutes, you only do it once, and it protects you and your buyers from fraud. Verification is done by Stripe — GalaxyVy never sees or stores your documents, only whether the check passed.</p></details>
     <details><summary>How do withdrawals work?</summary><p>Go to Withdraw, enter your bank details and the amount (minimum $100), and send the request. We review it and send the money within 5–14 business days. You'll get an email when it's approved and when it's paid. Confirm your email address before your first withdrawal.</p></details>
     <details><summary>What's the smallest payment?</summary><p>$3 (or the same amount in other currencies; ¥300 for yen). The largest single payment is $10,000.</p></details>
-    <details><summary>Which currencies can I charge in?</summary><p>USD, EUR, GBP, AUD, CAD, SGD, JPY, MXN and HKD. Buyers pay in the currency you choose and you're paid out in that currency.</p></details>
+    <details><summary>Which currencies can I charge in?</summary><p>22 currencies: USD, EUR, GBP, AUD, CAD, NZD, SGD, HKD, JPY, INR, LKR, AED, MYR, THB, PHP, MXN, ZAR, CHF, SEK, NOK, DKK and PLN. Buyers pay in the currency you choose and you're paid out in that currency.</p></details>
 
     <h2>Selling</h2>
     <details><summary>Pay links, subscriptions and posts — what's the difference?</summary><p><b>Pay links</b> charge once. Leave <b>Show on my profile</b> on to sell something publicly — it appears on your profile, in your followers' feed and in Discover. Turn it off for a private link, like an invoice, that only people you send it to can see; private links can expire. <b>Subscriptions</b> charge buyers automatically every week, month, quarter or year until they cancel. <b>Posts</b> are photos for your followers, and can be locked for subscribers only.</p></details>

@@ -3313,22 +3313,25 @@ function tags(m) {
   return t.join("\n");
 }
 // Standalone /privacy and /terms pages (plain HTML, readable without JavaScript, e.g. by Google's OAuth review)
-var POLICY_PATH = /^\/(privacy|terms)(?:-policy|-of-service)?(?:\.html)?\/?$/i;
+var POLICY_PATH = /^\/(privacy|terms|help)(?:-policy|-of-service)?(?:\.html)?\/?$/i;
 async function policyPage(env, request, kind) {
   const url = new URL(request.url);
   const asset = await env.ASSETS.fetch(new Request(new URL("/", url), { method: "GET", headers: request.headers }));
   const src = await asset.text();
   const at = src.indexOf(`<div class="pol-page" id="pol-${kind}">`);
-  const c0 = at < 0 ? -1 : src.indexOf('<div class="pol-content">', at);
+  const c0 = at < 0 ? -1 : src.indexOf('<div class="pol-content', at);
   const c1 = c0 < 0 ? -1 : src.indexOf('<div class="pol-footer">', c0);
   if (c1 < 0) return env.ASSETS.fetch(request);
   const body = src.slice(c0, c1).replace(/\son\w+="[^"]*"/g, "");
-  const title = kind === "privacy" ? "Privacy Policy" : "Terms of Service";
+  const title = { privacy: "Privacy Policy", terms: "Terms of Service", help: "Help & FAQ" }[kind];
+  const desc = kind === "help" ? "How GalaxyVy works: fees, payment hold, withdrawals, refunds, shipping, digital downloads, discount codes and referrals."
+    : `GalaxyVy ${title}: how GalaxyVy (galaxyvy.com) works and handles your data.`;
   const home = base(env, url);
   const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} – GalaxyVy</title>
-<meta name="description" content="GalaxyVy ${title}: how GalaxyVy (galaxyvy.com) works and handles your data.">
+<title>${title.replace("&", "&amp;")} – GalaxyVy</title>
+<meta name="description" content="${desc}">
+<meta property="og:title" content="${title.replace("&", "&amp;")} – GalaxyVy"><meta property="og:url" content="${home}/${kind}"><meta property="og:image" content="${home}/og.png">
 <link rel="canonical" href="${home}/${kind}">
 <link rel="icon" href="/favicon-32.png">
 <style>
@@ -3347,12 +3350,16 @@ a{color:var(--acc)}
 .pol-content p,.pol-content li{font-size:.95rem;line-height:1.75;margin-bottom:.5rem}
 .pol-content ul{padding-left:1.3rem;margin-bottom:.7rem}
 .pol-content strong{color:var(--ink1)}
+details{border-bottom:1px solid var(--bord);padding:.75rem 0}
+summary{cursor:pointer;font-weight:700;color:var(--ink1);font-size:.98rem}
+details p{margin:.55rem 0 0}
+.pol-date{font-size:.85rem;color:var(--ink3);margin-bottom:1.2rem}
 footer{text-align:center;padding:1.4rem;font-size:.8rem;color:var(--ink3);border-top:1px solid var(--bord)}
 footer a{margin:0 .5rem;color:var(--ink3)}
 </style></head><body>
-<nav class="pol-nav"><a class="logo" href="/">GalaxyVy</a><span>${title}</span></nav>
+<nav class="pol-nav"><a class="logo" href="/">GalaxyVy</a><span>${title.replace("&", "&amp;")}</span></nav>
 ${body}
-<footer>© ${(/* @__PURE__ */ new Date()).getUTCFullYear()} GalaxyVy <a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/">Back to GalaxyVy</a></footer>
+<footer>© ${(/* @__PURE__ */ new Date()).getUTCFullYear()} GalaxyVy <a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/help">Help</a><a href="/">Back to GalaxyVy</a></footer>
 </body></html>`;
   return new Response(request.method === "HEAD" ? null : html, { headers: {
     "Content-Type": "text/html; charset=utf-8",
