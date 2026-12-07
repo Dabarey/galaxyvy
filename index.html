@@ -32,6 +32,10 @@
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html{scroll-behavior:smooth;}
 [role=button]:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.vid-wrap{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:14px 14px 0 0;overflow:hidden}
+.vid-wrap.vert{aspect-ratio:9/16;max-height:78vh;width:auto;margin:0 auto}
+.vid-wrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.play-badge{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:54px;height:54px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.3rem;padding-left:4px;pointer-events:none}
 .legal-note{font-size:.72rem;line-height:1.5;color:var(--ink3);text-align:center;margin:.7rem auto 0;max-width:340px}.legal-note a{color:var(--ink2);text-decoration:underline}
 body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;font-size:15px;line-height:1.6;overflow-x:hidden;}
 button,input,select,textarea{font-family:inherit;}
@@ -1572,10 +1576,12 @@ async function renderUserDash() {
       <div class="fs" style="max-width:560px">
         <h3>New post</h3>
         <div class="fg"><label>Photo</label><div class="photo-pick"><div class="photo-thumb" id="np-ph-th">📷</div><div><button type="button" class="bxs" onclick="pickPostPhoto()">Add photo</button> <button type="button" class="bxs rd" id="np-ph-rm" style="display:none" onclick="clearPhoto('np')">Remove</button><div class="photo-hint">JPG, PNG or WebP. Locked photos are never shown to people who aren't subscribed.</div></div></div></div>
+        <div class="fg"><label>Video link <span style="font-weight:500;color:var(--ink3)">(optional)</span></label><input id="np-v" inputmode="url" placeholder="YouTube, Vimeo, Google Drive or TikTok link" autocomplete="off">
+          <div class="photo-hint">Upload your video there first, then paste its link. On YouTube, set it to <b>Unlisted</b> so only people with the link (your subscribers) can find it.</div></div>
         <div class="fg"><label>Caption</label><textarea id="np-d" maxlength="1000" placeholder="Write a caption…"></textarea></div>
         <div class="fg"><label class="ship-toggle"><input type="checkbox" id="np-fans" checked onchange="npHint()"><span>🔒 Subscribers only — only people who pay for one of your subscription plans can see it</span></label>
           <div class="photo-hint" id="np-hint"></div></div>
-        <button class="ba" id="np-btn" onclick="createPost()">Post</button>
+        <button class="ba" id="npost-btn" onclick="createPost()">Post</button>
       </div>
       <div class="mt2 sh2"><h3>Your posts <span id="posts-n" style="font-weight:500;color:var(--ink3);font-size:.8rem"></span></h3></div>
       <div class="posts-g" id="posts-g"></div>
@@ -2007,6 +2013,12 @@ function priceLabel(item) {
   if (item.custom_amount) return 'Any amount';
   return fmtAmt(item.amount, item.currency) + (item.type === 'sub' ? ' / ' + cycleWord(item.cycle) : '');
 }
+function playBadge() { const p = document.createElement('div'); p.className = 'play-badge'; p.setAttribute('aria-label', 'Video'); p.textContent = '▶'; return p; }
+// The player for a video post; the address comes from our server, built from the provider and video id only
+function videoEmbedHtml(v) {
+  if (!v || !/^https:\/\/(www\.youtube-nocookie\.com|player\.vimeo\.com|drive\.google\.com|www\.tiktok\.com)\//.test(v.embed)) return '';
+  return `<div class="vid-wrap${v.vertical ? ' vert' : ''}"><iframe src="${esc(v.embed)}" title="${esc(v.provider)} video" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
+}
 // The square part of a post: the photo, or the name and price on a colour background
 function postVisual(item, priceClass) {
   const frag = document.createDocumentFragment();
@@ -2017,8 +2029,13 @@ function postVisual(item, priceClass) {
     return frag;
   }
   if (item.is_post) {
-    if (item.image) {
-      const im = document.createElement('img'); im.src = item.image; im.alt = ''; im.loading = 'lazy'; frag.appendChild(im);
+    if (item.image || (item.video && item.video.thumb)) {
+      const im = document.createElement('img'); im.src = item.image || item.video.thumb; im.alt = ''; im.loading = 'lazy'; frag.appendChild(im);
+      if (item.video) frag.appendChild(playBadge());
+    } else if (item.video) {
+      const t = document.createElement('div'); t.className = 'post-text ' + gradClass(item.id);
+      const b = document.createElement('b'); b.textContent = item.description || (item.video.provider + ' video'); t.appendChild(b); frag.appendChild(t);
+      frag.appendChild(playBadge());
     } else {
       const t = document.createElement('div'); t.className = 'post-text ' + gradClass(item.id);
       const b = document.createElement('b'); b.textContent = item.description || ''; t.appendChild(b); frag.appendChild(t);
@@ -3524,7 +3541,7 @@ function renderPostPage(d) {
   const plans = d.plans || [];
   g('co-card').innerHTML = `
     ${item.locked ? '<div class="post-lock" style="aspect-ratio:1/1"><div class="lk">🔒</div><b>Subscribers-only post</b><span>Subscribe to ' + esc(d.business) + ' to see it</span></div>'
-      : (item.image ? `<img class="co-img" src="${esc(item.image)}" alt="${esc(item.name || "Product photo")}">` : '')}
+      : videoEmbedHtml(item.video) + (item.image ? `<img class="co-img" src="${esc(item.image)}" alt="${esc(item.name || "Product photo")}">` : '')}
     <div class="co-hd">
       ${coSellerHtml(seller)}
       ${item.locked ? '' : (item.description ? `<div class="desc" style="white-space:pre-wrap">${esc(item.description)}</div>` : '')}
@@ -3560,14 +3577,14 @@ function npHint() {
 }
 async function createPost() {
   if (!currentUser) { toast('Please log in first', 'er'); return; }
-  const desc = gi('np-d'), photo = _photo.np;
-  if (!photo && !desc) { toast('Add a photo or write a caption', 'er'); return; }
+  const desc = gi('np-d'), photo = _photo.np, vid = gi('np-v');
+  if (!photo && !desc && !vid) { toast('Add a photo, a video link or a caption', 'er'); return; }
   if ((_dash?.items || []).filter(i => i.is_post).length >= 100) { toast('You can have up to 100 posts. Delete an old post to add a new one.', 'er'); return; }
-  const btn = g('np-btn'); btn.disabled = true; btn.textContent = 'Posting…';
+  const btn = g('npost-btn'); btn.disabled = true; btn.textContent = 'Posting…';
   try {
-    await api('POST', '/api/items', { post: true, type: 'col', description: desc, image_key: photo ? photo.key : null, fans_only: g('np-fans').checked });
+    await api('POST', '/api/items', { post: true, type: 'col', description: desc, image_key: photo ? photo.key : null, video_url: vid || null, fans_only: g('np-fans').checked });
     toast('Posted ✓', 'ok');
-    g('np-d').value = ''; clearPhoto('np');
+    g('np-d').value = ''; g('np-v').value = ''; clearPhoto('np');
     await loadUserData();
   } catch (e) { toast(e.message, 'er'); }
   btn.disabled = false; btn.textContent = 'Post';
@@ -3580,8 +3597,9 @@ function renderPosts(posts) {
   g2.innerHTML = '';
   posts.forEach(function(p) {
     const it = document.createElement('div'); it.className = 'pg-it';
-    if (p.image) { const im = document.createElement('img'); im.src = p.image; im.loading = 'lazy'; im.alt = ''; it.appendChild(im); }
-    else { const t = document.createElement('div'); t.className = 'pg-txt'; t.textContent = p.description || ''; it.appendChild(t); }
+    if (p.image || (p.video && p.video.thumb)) { const im = document.createElement('img'); im.src = p.image || p.video.thumb; im.loading = 'lazy'; im.alt = ''; it.appendChild(im); }
+    else { const t = document.createElement('div'); t.className = 'pg-txt'; t.textContent = p.description || (p.video ? p.video.provider + ' video' : ''); it.appendChild(t); }
+    if (p.video) it.appendChild(playBadge());
     if (p.fans_only) { const bd = document.createElement('div'); bd.className = 'fan-badge'; bd.textContent = '🔒 Subscribers'; it.appendChild(bd); }
     const cap = document.createElement('div'); cap.className = 'pg-cap'; cap.textContent = (p.description || '') + ' · ' + fd(p.created_at); it.appendChild(cap);
     const del = document.createElement('button'); del.className = 'pg-del'; del.textContent = 'Delete';

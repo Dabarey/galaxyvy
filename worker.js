@@ -1789,7 +1789,7 @@ async function fanOf(env, viewer, ownerIds) {
   for (const r of results) ok.add(r.owner_id);
   return ok;
 }
-var lockedView = (v) => ({ ...v, name: "Subscribers-only post", description: null, image: null, locked: true, likes: v.likes, comments: v.comments });
+var lockedView = (v) => ({ ...v, name: "Subscribers-only post", description: null, image: null, video: null, locked: true, likes: v.likes, comments: v.comments });
 // Hide locked posts from viewers who are not subscribed; ownerOf(view) gives the seller's id
 async function gateItems(env, viewer, views, ownerOf) {
   if (!views.some((v) => v.fans_only)) return views;
@@ -2228,6 +2228,7 @@ var itemView = (i) => ({
   created_at: i.created_at,
   expired: !!(i.expires_at && new Date(i.expires_at) < /* @__PURE__ */ new Date()),
   image: postImage(i),
+  video: videoView(i.video),
   is_post: !!i.is_post,
   profile_plan: !!i.profile_plan,
   hidden: !!i.hidden,
@@ -2454,11 +2455,56 @@ async function setStock(env, request, id) {
   if (!r.meta.changes) throw notFound("Item not found");
   return json({ ok: true, stock });
 }
-// A photo post with no price: public, or for subscribers only
+// Video links: creators host the video elsewhere and paste the link. We keep only the provider and video id,
+// and build the player address ourselves, so a post can never inject its own page or script.
+function parseVideoUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return null;
+  let u;
+  try { u = new URL(/^https?:\/\//i.test(s) ? s : "https://" + s); } catch { u = null; }
+  const err = () => bad("Paste a full YouTube, Vimeo, Google Drive or TikTok video link.", "video_link");
+  if (!u || !/^https?:$/.test(u.protocol)) throw err();
+  const host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, "");
+  const parts = u.pathname.split("/").filter(Boolean);
+  const YT = /^[A-Za-z0-9_-]{11}$/;
+  if (host === "youtu.be" && YT.test(parts[0] || "")) return "yt:" + parts[0];
+  if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    const v = u.searchParams.get("v");
+    if (parts[0] === "watch" && YT.test(v || "")) return "yt:" + v;
+    if (parts[0] === "shorts" && YT.test(parts[1] || "")) return "ys:" + parts[1];
+    if (["live", "embed"].includes(parts[0]) && YT.test(parts[1] || "")) return "yt:" + parts[1];
+  }
+  if (host === "vimeo.com" && /^\d{5,12}$/.test(parts[0] || "")) return "vm:" + parts[0] + (/^[a-f0-9]{6,20}$/.test(parts[1] || "") ? ":" + parts[1] : "");
+  if (host === "player.vimeo.com" && parts[0] === "video" && /^\d{5,12}$/.test(parts[1] || "")) {
+    const h = u.searchParams.get("h");
+    return "vm:" + parts[1] + (/^[a-f0-9]{6,20}$/.test(h || "") ? ":" + h : "");
+  }
+  if (host === "drive.google.com") {
+    const id = parts[0] === "file" && parts[1] === "d" ? parts[2] : u.searchParams.get("id");
+    if (/^[A-Za-z0-9_-]{20,80}$/.test(id || "")) return "gd:" + id;
+  }
+  if (host === "tiktok.com") {
+    const i = parts.indexOf("video");
+    if (i >= 0 && /^\d{10,25}$/.test(parts[i + 1] || "")) return "tt:" + parts[i + 1];
+    throw bad("For TikTok, open the video, tap Share → Copy link, then open it in a browser and paste the long link (with /video/ in it).", "video_link");
+  }
+  throw err();
+}
+function videoView(v) {
+  if (!v) return null;
+  const [p, id, h] = String(v).split(":");
+  if (p === "yt" || p === "ys") return { provider: "YouTube", vertical: p === "ys", embed: `https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&playsinline=1`, watch: p === "ys" ? `https://www.youtube.com/shorts/${id}` : `https://www.youtube.com/watch?v=${id}`, thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` };
+  if (p === "vm") return { provider: "Vimeo", vertical: false, embed: `https://player.vimeo.com/video/${id}${h ? `?h=${h}&` : "?"}dnt=1`, watch: `https://vimeo.com/${id}${h ? "/" + h : ""}`, thumb: null };
+  if (p === "gd") return { provider: "Google Drive", vertical: false, embed: `https://drive.google.com/file/d/${id}/preview`, watch: `https://drive.google.com/file/d/${id}/view`, thumb: null };
+  if (p === "tt") return { provider: "TikTok", vertical: true, embed: `https://www.tiktok.com/embed/v2/${id}`, watch: `https://www.tiktok.com/video/${id}`, thumb: null };
+  return null;
+}
+// A post with no price (photo, caption and/or a video link): public, or for subscribers only
 async function createPost(env, userId, b) {
   const caption = str(b.description, { max: 1000, field: "Caption" }) || null;
   const image_key = b.image_key ? await ownedKey(env, userId, b.image_key, "post", POST_KEY_RE) : null;
-  if (!image_key && !caption) throw bad("Add a photo or write a caption");
+  const video = parseVideoUrl(b.video_url);
+  if (!image_key && !caption && !video) throw bad("Add a photo, a video link or a caption");
   const fans_only = !!b.fans_only;
   const [count, plans, posts] = await env.DB.batch([
     env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ? AND deleted_at IS NULL").bind(userId),
@@ -2472,9 +2518,9 @@ async function createPost(env, userId, b) {
   if (used) throw bad("That photo is already used in another post. Please upload it again.");
   const id = newId();
   await env.DB.prepare(
-    `INSERT INTO items (id, user_id, type, name, description, amount_minor, currency, source, image_key, is_post, fans_only)
-     VALUES (?,?,'col',?,?,0,'USD','web',?,1,?)`
-  ).bind(id, userId, caption ? caption.replace(/\s+/g, " ").slice(0, 100) : "Photo", caption, image_key, fans_only ? 1 : 0).run();
+    `INSERT INTO items (id, user_id, type, name, description, amount_minor, currency, source, image_key, is_post, fans_only, video)
+     VALUES (?,?,'col',?,?,0,'USD','web',?,1,?,?)`
+  ).bind(id, userId, caption ? caption.replace(/\s+/g, " ").slice(0, 100) : video ? "Video" : "Photo", caption, image_key, fans_only ? 1 : 0, video).run();
   return env.DB.prepare("SELECT * FROM items WHERE id = ?").bind(id).first();
 }
 async function createItem(env, request) {
@@ -3642,7 +3688,7 @@ async function route(request, env, ctx) {
 }
 // Security headers on every response, added here so they hold whether or not the static _headers file is applied.
 // Responses that set their own stricter policy (downloads, policy pages, media) keep it.
-var SITE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://pay.google.com https://cdnjs.cloudflare.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; connect-src 'self' https://challenges.cloudflare.com https://api.stripe.com https://*.stripe.com https://pay.google.com; frame-src https://challenges.cloudflare.com https://js.stripe.com https://hooks.stripe.com https://*.stripe.com https://pay.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
+var SITE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://pay.google.com https://cdnjs.cloudflare.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; connect-src 'self' https://challenges.cloudflare.com https://api.stripe.com https://*.stripe.com https://pay.google.com; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://drive.google.com https://www.tiktok.com https://challenges.cloudflare.com https://js.stripe.com https://hooks.stripe.com https://*.stripe.com https://pay.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
 var SECURITY_HEADERS = {
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
   "X-Content-Type-Options": "nosniff",
