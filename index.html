@@ -12,11 +12,12 @@
 <meta name="apple-mobile-web-app-title" content="GalaxyVy">
 <script src="https://js.stripe.com/v3/"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin>
+<style>@font-face{font-family:'Plus Jakarta Sans';src:url('/fonts/plus-jakarta-sans.woff2') format('woff2');font-weight:100 900;font-style:normal;font-display:swap}</style>
 <style>
 :root{
   --bg:#f7f6f4;--surf:#fff;--s2:#f1efec;--s3:#e6e3de;
-  --ink:#18181b;--ink1:#18181b;--ink2:#52525b;--ink3:#a1a1aa;--bord:#e4e4e7;
+  --ink:#18181b;--ink1:#18181b;--ink2:#52525b;--ink3:#71717a;--bord:#e4e4e7;
   --acc:#2563eb;--al:#eff6ff;--ad:#1d4ed8;
   --gld-l:#fefce8;--gld-b:#fde68a;--gld-d:#92400e;
   --grn:#16a34a;--gl:#f0fdf4;--gd:#15803d;
@@ -30,6 +31,8 @@
 }
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html{scroll-behavior:smooth;}
+[role=button]:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.legal-note{font-size:.72rem;line-height:1.5;color:var(--ink3);text-align:center;margin:.7rem auto 0;max-width:340px}.legal-note a{color:var(--ink2);text-decoration:underline}
 body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;font-size:15px;line-height:1.6;overflow-x:hidden;}
 button,input,select,textarea{font-family:inherit;}
 .view{display:none!important;}.view.active{display:block!important;}
@@ -988,6 +991,7 @@ tbody tr:hover td{background:var(--bg);}
       <div class="fg"><label>Referral Code (optional)</label><input type="text" id="su-r" placeholder="e.g. JANE3K2" style="text-transform:uppercase"></div>
       <div class="fee-note" style="margin:0 0 .7rem">Free to join. When you get paid, GalaxyVy keeps <strong class="fee-pct">19%</strong> and you keep the rest. New payments can be withdrawn after a short safety hold.</div>
       <button class="bfull" id="su-btn" onclick="doSignup()">Create Account</button>
+      <p class="legal-note">By creating an account (with email or Google) you confirm you are 18 or older and agree to our <a href="/terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
       <div class="asw">Have an account? <a onclick="showView('login')">Sign in</a></div>
       <div class="auth-footer"><a onclick="showPolicy('privacy')">Privacy Policy</a>·<a onclick="showPolicy('terms')">Terms of Service</a></div>
     </div>
@@ -3520,7 +3524,7 @@ function renderPostPage(d) {
   const plans = d.plans || [];
   g('co-card').innerHTML = `
     ${item.locked ? '<div class="post-lock" style="aspect-ratio:1/1"><div class="lk">🔒</div><b>Subscribers-only post</b><span>Subscribe to ' + esc(d.business) + ' to see it</span></div>'
-      : (item.image ? `<img class="co-img" src="${esc(item.image)}" alt="">` : '')}
+      : (item.image ? `<img class="co-img" src="${esc(item.image)}" alt="${esc(item.name || "Product photo")}">` : '')}
     <div class="co-hd">
       ${coSellerHtml(seller)}
       ${item.locked ? '' : (item.description ? `<div class="desc" style="white-space:pre-wrap">${esc(item.description)}</div>` : '')}
@@ -3620,7 +3624,7 @@ async function initCheckout(type, id) {
   const cycle = (item.cycle || 'MONTHLY').toLowerCase();
 
   g('co-card').innerHTML = `
-    ${item.image ? `<img class="co-img" src="${esc(item.image)}" alt="">` : ''}
+    ${item.image ? `<img class="co-img" src="${esc(item.image)}" alt="${esc(item.name || "Product photo")}">` : ''}
     <div class="co-hd">
       ${seller ? coSellerHtml(seller) : `<div class="mer">${esc(business)}</div>`}
       <h2>${esc(item.name)}</h2>
@@ -3658,7 +3662,7 @@ async function initCheckout(type, id) {
           </div>` : ''}
           ${isSub ? '' : `<textarea id="co-note" maxlength="300" placeholder="Message to ${esc(business)} (optional) — e.g. order number, size, delivery details"></textarea>`}
         </div>
-        <div class="pm-pane active" id="co-sc-p"><div id="co-xp-wrap" class="co-xp" hidden><div id="co-xp"></div><div class="co-or"><span>or pay with card</span></div></div><div class="sc-wrap"><div id="co-sc"></div></div><div class="sc-err" id="co-sc-err"></div><button class="sc-btn" id="co-sc-btn" onclick="coCardPay()">${isSub ? 'Subscribe with Card' : 'Pay with Card'}</button></div>
+        <div class="pm-pane active" id="co-sc-p"><div id="co-xp-wrap" class="co-xp" hidden><div id="co-xp"></div><div class="co-or"><span>or pay with card</span></div></div><div class="sc-wrap"><div id="co-sc"></div></div><div class="sc-err" id="co-sc-err"></div><button class="sc-btn" id="co-sc-btn" onclick="coCardPay()">${isSub ? 'Subscribe with Card' : 'Pay with Card'}</button><p class="legal-note">${isSub ? 'Renews every month until you cancel — cancel anytime from your receipt email or My orders. ' : ''}You're paying ${esc(coCtx.item.business || 'the seller')}; refunds are handled by the seller (<a href="/terms" target="_blank" rel="noopener">Terms</a> · <a href="/privacy" target="_blank" rel="noopener">Privacy</a>).</p></div>
       </div>
       <div style="font-size:.67rem;color:var(--ink3);text-align:center;margin-top:.7rem;line-height:1.5;">🔒 Payments processed by Stripe. Card details never touch our servers.</div>
       <button class="co-share" onclick="openShare(location.href, coCtx.item.name + ' — ' + coCtx.item.business, 'Share this link')">↗ Share this link</button>
@@ -3980,7 +3984,7 @@ async function loadReports() {
     const profUrl = profPath(r.owner);
     const it = r.item;
     const title = r.target_type === 'user' ? '👤 Profile: ' + esc(r.owner.name) : (it.is_post ? '🖼 Post' : '🔗 ' + esc(it.name || 'Link')) + (it.fans_only ? ' · 🔒 subscribers only' : '') + (it.removed ? ' · removed' : '');
-    const img = it && it.image_url ? `<a href="${esc(it.image_url)}" target="_blank" rel="noopener"><img class="rep-img" src="${esc(it.image_url)}" alt="" loading="lazy"></a>` : '';
+    const img = it && it.image_url ? `<a href="${esc(it.image_url)}" target="_blank" rel="noopener"><img class="rep-img" src="${esc(it.image_url)}" alt="Reported image" loading="lazy"></a>` : '';
     const key = esc(r.target_type) + "','" + esc(r.target_id);
     const acts = r.status === 'open' ? `<div class="rep-acts">
         ${r.target_type === 'item' ? `<a class="bxs" href="${esc(coUrl(it.type || 'col', r.target_id))}" target="_blank" rel="noopener">View</a><button class="bxs rd" onclick="resolveReport('${key}','remove',this)">🗑 Remove post</button>` : ''}
@@ -4869,6 +4873,19 @@ function closePolicy() {
   if (location.pathname.replace(/\/$/, '') === '/help') history.replaceState(null, '', '/');
   document.body.style.overflow = '';
 }
+// Keyboard access: clickable links/cards without a real button get a tab stop and work with Enter/Space
+(function () {
+  const SEL = 'a[onclick]:not([href]),div[onclick],span[onclick],li[onclick],img[onclick],label[onclick]';
+  const fix = root => (root.querySelectorAll ? root.querySelectorAll(SEL) : []).forEach(el => {
+    if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
+    if (!el.hasAttribute('role')) el.setAttribute('role', 'button');
+  });
+  fix(document);
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) { if (n.matches(SEL)) fix(n.parentNode || n); fix(n); } }))).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches(SEL)) { e.preventDefault(); e.target.click(); }
+  });
+})();
 // Escape closes whichever popup is on top
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
