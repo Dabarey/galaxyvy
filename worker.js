@@ -161,6 +161,11 @@ async function availableAtFor(env, userId) {
 var MEDIA_KEY_RE = /^(p|a)\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
 var mediaUrl = (key) => key && MEDIA_KEY_RE.test(key) ? `/api/media/${key}` : null;
 var POST_KEY_RE = /^l\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
+// Short post videos (6 seconds max). Served only through /api/posts/<id>/video, which checks subscriber access.
+var VIDEO_KEY_RE = /^v\/[0-9a-f-]{36}\.(mp4|mov)$/;
+var MAX_VIDEO_BYTES = 20 * 1024 * 1024;
+var MAX_VIDEO_SECONDS = 6;
+var VIDEO_TYPES = { mp4: "video/mp4", mov: "video/quicktime" };
 var SHIP_FIELDS = { name: 120, phone: 40, line1: 200, line2: 200, city: 100, region: 100, postal: 30, country: 80 };
 function cleanShipping(raw) {
   if (!raw || typeof raw !== "object") throw bad("Enter your delivery address", "shipping_required");
@@ -1725,10 +1730,42 @@ function sniff(b) {
   if (b[0] === 82 && b[1] === 73 && b[2] === 70 && b[3] === 70 && b[8] === 87 && b[9] === 69 && b[10] === 66 && b[11] === 80) return "webp";
   return null;
 }
+// Length of an MP4/MOV from its movie header (mvhd): duration / timescale. Phones put it at the start or the end of the file.
+function videoSeconds(b) {
+  for (let i = 4; i + 32 < b.length; i++) {
+    if (b[i] !== 0x6d || b[i + 1] !== 0x76 || b[i + 2] !== 0x68 || b[i + 3] !== 0x64) continue; // "mvhd"
+    const dv = new DataView(b.buffer, b.byteOffset + i + 4);
+    const v = dv.getUint8(0);
+    if (v === 0) { const ts = dv.getUint32(12), d = dv.getUint32(16); if (ts) return d / ts; }
+    else if (v === 1 && i + 40 < b.length) { const ts = dv.getUint32(20), d = dv.getUint32(24) * 4294967296 + dv.getUint32(28); if (ts) return d / ts; }
+  }
+  return null;
+}
+async function uploadVideo(env, request, u) {
+  await rateLimit(env, `video:${u.id}`, 20, 36e5);
+  const len = parseInt(request.headers.get("Content-Length") || "0", 10);
+  const tooBig = "That video is too large (max 20 MB). Record a shorter or lower-quality clip.";
+  if (len > MAX_VIDEO_BYTES) throw bad(tooBig);
+  const buf = new Uint8Array(await request.arrayBuffer());
+  if (!buf.length) throw bad("No video received.");
+  if (buf.length > MAX_VIDEO_BYTES) throw bad(tooBig);
+  // MP4 and MOV both start with an "ftyp" box
+  if (!(buf[4] === 0x66 && buf[5] === 0x74 && buf[6] === 0x79 && buf[7] === 0x70)) throw bad("Use an MP4 or MOV video (the normal phone camera format).");
+  const brand = String.fromCharCode(buf[8], buf[9], buf[10], buf[11]);
+  const ext = brand === "qt  " ? "mov" : "mp4";
+  const secs = videoSeconds(buf);
+  if (secs == null) throw bad("We couldn't read this video's length. Try recording it again with your phone camera.");
+  if (secs > MAX_VIDEO_SECONDS + 0.5) throw bad(`Videos can be up to ${MAX_VIDEO_SECONDS} seconds. This one is ${Math.round(secs)} seconds — trim it and try again.`);
+  const key = `v/${newId()}.${ext}`;
+  await env.MEDIA.put(key, buf, { httpMetadata: { contentType: VIDEO_TYPES[ext] } });
+  await env.DB.prepare("INSERT INTO media (key, user_id, kind, bytes) VALUES (?,?,?,?)").bind(key, u.id, "post", buf.length).run();
+  return json({ key, seconds: Math.round(secs * 10) / 10 });
+}
 async function upload(env, request) {
   const u = await requireUser(env, request);
   if (!env.MEDIA) throw new HttpError(503, "Photo uploads are not set up yet.", "media_off");
   const kindParam = new URL(request.url).searchParams.get("kind");
+  if (kindParam === "video") return uploadVideo(env, request, u);
   const kind = kindParam === "avatar" ? "avatar" : "post";
   const prefix = kindParam === "avatar" ? "a" : kindParam === "locked" ? "l" : "p";
   await rateLimit(env, `media:${u.id}`, 60, 36e5);
@@ -1835,6 +1872,44 @@ async function postPhoto(env, request, id) {
     if (!isAdmin(env, v) && !await canSeeItem(env, v, i)) throw forbidden("Subscribe to see this post");
   }
   return sendPhoto(env, request, i.image_key, !!i.fans_only);
+}
+// A post's video; locked posts only for subscribers. Supports Range requests, which phones need to play video.
+async function postVideo(env, request, id) {
+  if (!env.MEDIA) throw notFound();
+  const i = await env.DB.prepare(
+    `SELECT i.id, i.user_id, i.video, i.fans_only FROM items i JOIN users u ON u.id = i.user_id
+     WHERE i.id = ? AND i.deleted_at IS NULL AND u.suspended = 0 AND u.deleted_at IS NULL`
+  ).bind(String(id).slice(0, 64)).first();
+  if (!i || !i.video || !VIDEO_KEY_RE.test(i.video)) throw notFound();
+  if (i.fans_only) {
+    const v = await getSessionUser(env, request);
+    if (!isAdmin(env, v) && !await canSeeItem(env, v, i)) throw forbidden("Subscribe to see this post");
+  }
+  const head = await env.MEDIA.head(i.video);
+  if (!head) throw notFound();
+  const size = head.size;
+  const headers = {
+    "Content-Type": VIDEO_TYPES[i.video.split(".").pop()],
+    "Accept-Ranges": "bytes",
+    "Cache-Control": i.fans_only ? "private, max-age=600" : "public, max-age=86400",
+    ...i.fans_only ? { "Vary": "Cookie" } : {},
+    "ETag": head.httpEtag,
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; sandbox"
+  };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("Range") || "");
+  if (m && (m[1] || m[2])) {
+    let start = m[1] ? parseInt(m[1], 10) : Math.max(0, size - parseInt(m[2], 10));
+    let end = m[1] && m[2] ? Math.min(parseInt(m[2], 10), size - 1) : size - 1;
+    if (start >= size || start > end) return new Response(null, { status: 416, headers: { ...headers, "Content-Range": `bytes */${size}` } });
+    const obj = await env.MEDIA.get(i.video, { range: { offset: start, length: end - start + 1 } });
+    if (!obj) throw notFound();
+    return new Response(request.method === "HEAD" ? null : obj.body, { status: 206, headers: { ...headers, "Content-Range": `bytes ${start}-${end}/${size}`, "Content-Length": String(end - start + 1) } });
+  }
+  if (request.method === "HEAD") return new Response(null, { headers: { ...headers, "Content-Length": String(size) } });
+  const obj = await env.MEDIA.get(i.video);
+  if (!obj) throw notFound();
+  return new Response(obj.body, { headers: { ...headers, "Content-Length": String(size) } });
 }
 // The uploader's own preview of a photo before the post is saved
 async function previewPhoto(env, request, rest) {
@@ -2228,7 +2303,7 @@ var itemView = (i) => ({
   created_at: i.created_at,
   expired: !!(i.expires_at && new Date(i.expires_at) < /* @__PURE__ */ new Date()),
   image: postImage(i),
-  video: videoView(i.video),
+  video: i.video && VIDEO_KEY_RE.test(i.video) ? `/api/posts/${i.id}/video` : null,
   is_post: !!i.is_post,
   profile_plan: !!i.profile_plan,
   hidden: !!i.hidden,
@@ -2455,56 +2530,13 @@ async function setStock(env, request, id) {
   if (!r.meta.changes) throw notFound("Item not found");
   return json({ ok: true, stock });
 }
-// Video links: creators host the video elsewhere and paste the link. We keep only the provider and video id,
-// and build the player address ourselves, so a post can never inject its own page or script.
-function parseVideoUrl(raw) {
-  const s = String(raw || "").trim();
-  if (!s) return null;
-  let u;
-  try { u = new URL(/^https?:\/\//i.test(s) ? s : "https://" + s); } catch { u = null; }
-  const err = () => bad("Paste a full YouTube, Vimeo, Google Drive or TikTok video link.", "video_link");
-  if (!u || !/^https?:$/.test(u.protocol)) throw err();
-  const host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, "");
-  const parts = u.pathname.split("/").filter(Boolean);
-  const YT = /^[A-Za-z0-9_-]{11}$/;
-  if (host === "youtu.be" && YT.test(parts[0] || "")) return "yt:" + parts[0];
-  if (host === "youtube.com" || host === "youtube-nocookie.com") {
-    const v = u.searchParams.get("v");
-    if (parts[0] === "watch" && YT.test(v || "")) return "yt:" + v;
-    if (parts[0] === "shorts" && YT.test(parts[1] || "")) return "ys:" + parts[1];
-    if (["live", "embed"].includes(parts[0]) && YT.test(parts[1] || "")) return "yt:" + parts[1];
-  }
-  if (host === "vimeo.com" && /^\d{5,12}$/.test(parts[0] || "")) return "vm:" + parts[0] + (/^[a-f0-9]{6,20}$/.test(parts[1] || "") ? ":" + parts[1] : "");
-  if (host === "player.vimeo.com" && parts[0] === "video" && /^\d{5,12}$/.test(parts[1] || "")) {
-    const h = u.searchParams.get("h");
-    return "vm:" + parts[1] + (/^[a-f0-9]{6,20}$/.test(h || "") ? ":" + h : "");
-  }
-  if (host === "drive.google.com") {
-    const id = parts[0] === "file" && parts[1] === "d" ? parts[2] : u.searchParams.get("id");
-    if (/^[A-Za-z0-9_-]{20,80}$/.test(id || "")) return "gd:" + id;
-  }
-  if (host === "tiktok.com") {
-    const i = parts.indexOf("video");
-    if (i >= 0 && /^\d{10,25}$/.test(parts[i + 1] || "")) return "tt:" + parts[i + 1];
-    throw bad("For TikTok, open the video, tap Share → Copy link, then open it in a browser and paste the long link (with /video/ in it).", "video_link");
-  }
-  throw err();
-}
-function videoView(v) {
-  if (!v) return null;
-  const [p, id, h] = String(v).split(":");
-  if (p === "yt" || p === "ys") return { provider: "YouTube", vertical: p === "ys", embed: `https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&playsinline=1`, watch: p === "ys" ? `https://www.youtube.com/shorts/${id}` : `https://www.youtube.com/watch?v=${id}`, thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` };
-  if (p === "vm") return { provider: "Vimeo", vertical: false, embed: `https://player.vimeo.com/video/${id}${h ? `?h=${h}&` : "?"}dnt=1`, watch: `https://vimeo.com/${id}${h ? "/" + h : ""}`, thumb: null };
-  if (p === "gd") return { provider: "Google Drive", vertical: false, embed: `https://drive.google.com/file/d/${id}/preview`, watch: `https://drive.google.com/file/d/${id}/view`, thumb: null };
-  if (p === "tt") return { provider: "TikTok", vertical: true, embed: `https://www.tiktok.com/embed/v2/${id}`, watch: `https://www.tiktok.com/video/${id}`, thumb: null };
-  return null;
-}
-// A post with no price (photo, caption and/or a video link): public, or for subscribers only
+// A post with no price (photo, short video and/or caption): public, or for subscribers only
 async function createPost(env, userId, b) {
   const caption = str(b.description, { max: 1000, field: "Caption" }) || null;
   const image_key = b.image_key ? await ownedKey(env, userId, b.image_key, "post", POST_KEY_RE) : null;
-  const video = parseVideoUrl(b.video_url);
-  if (!image_key && !caption && !video) throw bad("Add a photo, a video link or a caption");
+  const video = b.video_key ? await ownedKey(env, userId, b.video_key, "post", VIDEO_KEY_RE) : null;
+  if (!image_key && !caption && !video) throw bad("Add a photo, a video or a caption");
+  if (video && await env.DB.prepare("SELECT 1 FROM items WHERE video = ?").bind(video).first()) throw bad("That video is already used in another post. Please upload it again.");
   const fans_only = !!b.fans_only;
   const [count, plans, posts] = await env.DB.batch([
     env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ? AND deleted_at IS NULL").bind(userId),
@@ -3546,6 +3578,7 @@ async function route(request, env, ctx) {
   if (m === "GET" && p === "/api/auth/verify") return verifyEmail(env, request);
   if ((m === "GET" || m === "HEAD") && p.startsWith("/api/media/")) return serve(env, request, p.slice("/api/media/".length));
   if ((m === "GET" || m === "HEAD") && /^\/api\/posts\/[A-Za-z0-9-]{1,64}\/photo$/.test(p)) return postPhoto(env, request, p.split("/")[3]);
+  if ((m === "GET" || m === "HEAD") && /^\/api\/posts\/[A-Za-z0-9-]{1,64}\/video$/.test(p)) return postVideo(env, request, p.split("/")[3]);
   if ((m === "GET" || m === "HEAD") && p.startsWith("/api/posts/preview/")) return previewPhoto(env, request, p.slice("/api/posts/preview/".length));
   if ((m === "GET" || m === "HEAD") && p.startsWith("/api/download/")) return download(env, request, p.slice("/api/download/".length));
   if (m !== "GET" && m !== "HEAD") checkCsrf(request, env);
@@ -3688,7 +3721,7 @@ async function route(request, env, ctx) {
 }
 // Security headers on every response, added here so they hold whether or not the static _headers file is applied.
 // Responses that set their own stricter policy (downloads, policy pages, media) keep it.
-var SITE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://pay.google.com https://cdnjs.cloudflare.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; connect-src 'self' https://challenges.cloudflare.com https://api.stripe.com https://*.stripe.com https://pay.google.com; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://drive.google.com https://www.tiktok.com https://challenges.cloudflare.com https://js.stripe.com https://hooks.stripe.com https://*.stripe.com https://pay.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
+var SITE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://pay.google.com https://cdnjs.cloudflare.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://challenges.cloudflare.com https://api.stripe.com https://*.stripe.com https://pay.google.com; frame-src https://challenges.cloudflare.com https://js.stripe.com https://hooks.stripe.com https://*.stripe.com https://pay.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
 var SECURITY_HEADERS = {
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
   "X-Content-Type-Options": "nosniff",
