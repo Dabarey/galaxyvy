@@ -3514,6 +3514,36 @@ ${body}
 }
 
 // src/alerts.js
+// Once a day: delete photos and videos nobody uses any more, from storage and from the media list.
+// Kept: anything on a live post, item or profile; anything on a post or item deleted less than 30 days ago
+// (so reports can still be reviewed); and the photo of any item someone has bought (order history).
+// Uploads never attached to anything are removed after 1 day.
+async function mediaCleanup(env, force = false) {
+  if (!env.MEDIA) return { deleted: 0 };
+  const today = new Date().toISOString().slice(0, 10);
+  if (!force) {
+    const last = await env.DB.prepare("SELECT value FROM settings WHERE key = 'media_cleanup_day'").first();
+    if (last?.value === today) return { deleted: 0 };
+    await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('media_cleanup_day', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(today).run();
+  }
+  const dayAgo = new Date(Date.now() - 864e5).toISOString(), monthAgo = new Date(Date.now() - 30 * 864e5).toISOString();
+  const { results } = await env.DB.prepare(
+    `SELECT m.key, m.bytes FROM media m
+     WHERE m.created_at < ?1
+       AND NOT EXISTS (SELECT 1 FROM items i WHERE i.image_key = m.key AND (i.deleted_at IS NULL OR i.deleted_at > ?2))
+       AND NOT EXISTS (SELECT 1 FROM items i WHERE i.video = m.key AND (i.deleted_at IS NULL OR i.deleted_at > ?2))
+       AND NOT EXISTS (SELECT 1 FROM users u WHERE u.avatar_key = m.key AND (u.deleted_at IS NULL OR u.deleted_at > ?2))
+       AND NOT EXISTS (SELECT 1 FROM items i JOIN transactions t ON t.item_id = i.id WHERE i.image_key = m.key)
+     LIMIT 500`
+  ).bind(dayAgo, monthAgo).all();
+  if (!results.length) return { deleted: 0 };
+  const keys = results.map((r) => r.key);
+  await env.MEDIA.delete(keys);
+  await env.DB.prepare("DELETE FROM media WHERE key IN (SELECT value FROM json_each(?))").bind(JSON.stringify(keys)).run();
+  const bytes = results.reduce((a, r) => a + (r.bytes || 0), 0);
+  console.log(`media cleanup: ${keys.length} files, ${Math.round(bytes / 1048576)} MB`);
+  return { deleted: keys.length, bytes };
+}
 async function dailyDigest(env) {
   const now = /* @__PURE__ */ new Date();
   if (now.getUTCHours() !== parseInt(env.DIGEST_HOUR_UTC ?? "3", 10)) return;
@@ -3791,6 +3821,7 @@ var _sched = {
       await job("webhooks", () => retryDueWebhooks(env));
       await job("auto-payouts", () => autoPayouts(env, ctx));
       await job("digest", () => dailyDigest(env));
+      await job("media-cleanup", () => mediaCleanup(env));
       await job("subscriptions", () => cleanupPending(env));
       await job("cleanup", async () => {
         const now = Date.now();
