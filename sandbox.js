@@ -645,6 +645,8 @@ th{font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:#71717a}
 <div class="wrap">
 <div class="top"><a class="brand" href="${BASE}"><i></i>GalaxyVy <span>Pay</span></a><div id="who" class="small muted"></div></div>
 
+<div id="loading" class="card" style="max-width:400px;margin:2rem auto;text-align:center">Loading the dashboard…</div>
+<div id="fatal" class="card hide" style="max-width:520px;margin:1rem auto;border-color:#fca5a5;color:#991b1b" role="alert"></div>
 <div id="authv" class="auth hide"><div class="card">
 <h2 id="at">Create a test merchant account</h2>
 <form id="af" novalidate>
@@ -695,6 +697,9 @@ th{font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:#71717a}
 </div></div>
 <script>
 const B='${BASE}', $=s=>document.getElementById(s);
+function fatal(msg){const f=$('fatal');f.classList.remove('hide');f.textContent='Something went wrong: '+msg+' — please send a screenshot of this.';$('loading').classList.add('hide');}
+window.addEventListener('error',e=>fatal(e.message||'script error'));
+window.addEventListener('unhandledrejection',e=>fatal(e.reason&&e.reason.message||String(e.reason)));
 const H={'Content-Type':'application/json','X-Requested-With':'gvp'};
 const api=(p,o={})=>fetch(B+'/api'+p,{...o,headers:{...H,...(o.headers||{})}}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error?.message||'Error');e.status=r.status;throw e;}return j;});
 const SYM={LKR:'Rs',USD:'$'};
@@ -710,7 +715,8 @@ $('af').onsubmit=async e=>{e.preventDefault();$('ae').textContent='';$('ab').dis
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.t));
 function show(t){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));['home','pay','ledger','events','keys'].forEach(x=>$('t-'+x).classList.toggle('hide',x!==t));({home:loadHome,pay:loadPay,ledger:loadLedger,events:loadEvents,keys:loadKeys})[t]();}
 async function boot(){
-  try{me=await api('/me');}catch(x){$('authv').classList.remove('hide');$('app').classList.add('hide');$('who').textContent='';return;}
+  $('loading').classList.add('hide');
+  try{me=await api('/me');}catch(x){if(x.status!==401)fatal(x.message);$('authv').classList.remove('hide');$('app').classList.add('hide');$('who').textContent='';return;}
   $('authv').classList.add('hide');$('app').classList.remove('hide');
   $('who').innerHTML=esc(me.business_name)+' · <a href="#" id="lo">Log out</a>';$('lo').onclick=async e=>{e.preventDefault();await api('/logout',{method:'POST'});location.reload();};
   $('feep').textContent=me.fee_percent;$('setd').textContent=me.settle_days;show('home');
@@ -730,7 +736,7 @@ async function loadPay(){
 }
 async function loadLedger(){
   const r=await api('/ledger');
-  $('lbal').innerHTML=(r.balanced?'✅ <b>Ledger balances:</b> all '+r.rows+' entries add up to zero.':'⚠️ Ledger does not balance.')+' <span class="muted">Each payment writes matching rows: money taken from the buyer\'s card = the seller\'s share + our fee.</span>';
+  $('lbal').innerHTML=(r.balanced?'✅ <b>Ledger balances:</b> all '+r.rows+' entries add up to zero.':'⚠️ Ledger does not balance.')+' <span class="muted">Each payment writes matching rows: money taken from the buyer’s card = the seller’s share + our fee.</span>';
   $('ll').innerHTML=r.entries.length?r.entries.map(x=>'<tr><td>'+when(x.created_at)+'</td><td>'+x.kind+'</td><td class="mono">'+x.account+'</td><td class="mono small">'+(x.payment_id||'')+'</td><td class="num '+(x.amount<0?'neg':'')+'">'+money(x.amount,x.currency)+'</td><td class="small">'+(x.account==='merchant_balance'?when(x.available_at):'')+'</td></tr>').join(''):'<tr><td colspan="6" class="muted">No entries yet.</td></tr>';
 }
 async function loadEvents(){
