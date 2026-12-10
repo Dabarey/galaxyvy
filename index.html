@@ -15,9 +15,13 @@
 <link rel="preload" href="/fonts/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin>
 <style>@font-face{font-family:'Plus Jakarta Sans';src:url('/fonts/plus-jakarta-sans.woff2') format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
 /* ---- Gold & sparkle theme ---- */
-.nb.p,.hbtn.p,.ba,.sc-btn,.wall-pay-btn{background:var(--gold-grad)!important;border-color:#7a4c00!important;color:#fff!important;position:relative;overflow:hidden;isolation:isolate;}
+.nb.p,.hbtn.p,.ba{background:var(--gold-grad)!important;border-color:#7a4c00!important;color:#fff!important;position:relative;overflow:hidden;isolation:isolate;}
 .nb.p::after,.hbtn.p::after,.ba::after,.sc-btn::after,.wall-pay-btn::after{content:'';position:absolute;inset:0;background:var(--gold-shine);background-size:250% 100%;background-position:120% 0;z-index:-1;animation:gv-shine 4.5s ease-in-out infinite;pointer-events:none;}
-.nb.p:hover,.hbtn.p:hover,.ba:hover,.sc-btn:hover,.wall-pay-btn:hover{filter:brightness(1.08);}
+.nb.p:hover,.hbtn.p:hover,.ba:hover{filter:brightness(1.08);}
+/* Pay and Follow: light green (dark text keeps it readable) */
+.sc-btn,.wall-pay-btn,.ig-follow-btn:not(.following),.follow-btn.not-following,.wall-follow-btn:not(.following),.co-follow{background:linear-gradient(135deg,#bbf7d0 0%,#86efac 40%,#4ade80 100%)!important;color:#052e16!important;border-color:#4ade80!important;position:relative;overflow:hidden;isolation:isolate;}
+.sc-btn:hover,.wall-pay-btn:hover,.ig-follow-btn:not(.following):hover,.follow-btn.not-following:hover,.wall-follow-btn:not(.following):hover,.co-follow:hover{filter:brightness(1.05) saturate(1.1);opacity:1;}
+.sc-btn:disabled{filter:grayscale(.4);opacity:.75;}
 @keyframes gv-shine{0%,55%{background-position:120% 0}85%,100%{background-position:-120% 0}}
 .logo-dot{background:radial-gradient(circle at 35% 35%,#fff7cc,#eab308 45%,#a16207);box-shadow:0 0 0 2px rgba(234,179,8,.18),0 0 10px rgba(234,179,8,.65);animation:gv-twinkle 2.8s ease-in-out infinite;}
 @keyframes gv-twinkle{0%,100%{box-shadow:0 0 0 2px rgba(234,179,8,.15),0 0 6px rgba(234,179,8,.45)}50%{box-shadow:0 0 0 3px rgba(234,179,8,.25),0 0 16px rgba(250,204,21,.9)}}
