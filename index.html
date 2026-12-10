@@ -1598,6 +1598,7 @@ async function renderUserDash() {
           <li>Paste it below. It's stored encrypted, and only used to place your orders.</li>
         </ol>
         <div class="fg"><label>CJ API key</label><div class="ds-row"><input type="password" id="ds-key" autocomplete="off" placeholder="Paste your CJ API key" maxlength="300"><button type="button" class="bxs" id="ds-kbtn" onclick="dsConnect()">Connect</button></div></div>
+        <p class="photo-hint">By connecting, you agree to the dropshipping rules in our <a href="/terms" target="_blank" rel="noopener">Terms (section 12)</a>.</p>
       </div>
       <div class="fs" id="ds-settings" style="max-width:560px" hidden>
         <h3>CJ settings</h3>
@@ -4880,6 +4881,7 @@ else boot();
     <details><summary>How do subscriber-only posts work?</summary><p>Create a subscription plan (for example $5 a month), then go to <b>Posts</b>, add a photo and keep <b>Subscribers only</b> ticked. Everyone else sees a 🔒 and your plans; people who subscribe to any of your plans can see all your locked posts. Subscribers log in with the email they subscribed with. If they cancel, they keep access until the end of the period they paid for.</p></details>
     <details><summary>How do I sell a digital product (ebook, course, music)?</summary><p>When you create a collection or pay link, tap <b>Add file</b> and upload it (up to 25 MB). After paying, the buyer gets a download button straight away and a download link in their receipt email.</p></details>
     <details><summary>How does shipping work?</summary><p>Tick <b>Needs shipping</b> when you create an item and optionally add a shipping fee. Buyers then enter a delivery address. You'll see it in Payments → Transactions; once you've sent the order, tap <b>Mark shipped</b> and add the courier and tracking number — the buyer is emailed automatically.</p></details>
+    <details><summary>How does dropshipping work?</summary><p>Verify your ID, then go to <b>Dropship</b> and connect your own CJdropshipping account. Paste a CJ product link, choose countries and a price, and it becomes a pay link. When someone buys, the order is sent to CJ and paid from your CJ wallet, and the buyer gets tracking by email when it ships. Your money from the sale is released after CJ gives a tracking number. Orders that don't ship within 10 days are refunded to the buyer automatically.</p></details>
     <details><summary>How do discount codes work?</summary><p>Create codes under <b>Discount codes</b> (for example NEW10 for 10% off). They work on all your collections and pay links, but not on subscriptions or "any amount" links, and shipping isn't discounted. You can limit how many times a code can be used and when it expires.</p></details>
     <details><summary>How do I get my own profile link?</summary><p>Tap <b>Edit Profile</b> and choose a profile link, like galaxyvy.com/yourname. Share it anywhere — it shows all your collections in one place.</p></details>
 
@@ -4903,7 +4905,7 @@ else boot();
   </nav>
   <div class="pol-content">
     <h1>Privacy Policy</h1>
-    <p class="pol-eff">Last updated: December 4, 2026</p>
+    <p class="pol-eff">Last updated: December 11, 2026</p>
     <p>This policy explains what personal data GalaxyVy (galaxyvy.com) collects, why, who we share it with, and the choices you have. It applies to sellers, creators, buyers and visitors.</p>
 
     <h2>1. Information We Collect</h2>
@@ -4944,6 +4946,7 @@ else boot();
       <li><strong>Stripe</strong>: card payments, subscriptions, seller payouts and identity checks (<a href="https://stripe.com/privacy" target="_blank" rel="noopener">stripe.com/privacy</a>)</li>
       <li><strong>Hosting and email providers</strong>: hosting, database, photo storage, security, bot protection, and sending and forwarding our emails</li>
       <li><strong>Google</strong>: only if you choose to sign in with Google</li>
+      <li><strong>CJdropshipping</strong>: only when you buy a dropship product — your name, delivery address, phone number and the item are sent to the supplier so it can be shipped to you</li>
     </ul>
     <p>We may also disclose information when the law requires it, to respond to valid legal requests, to report illegal content (including child sexual abuse material) to the relevant authorities, or to protect the rights and safety of our users and GalaxyVy.</p>
 
@@ -5069,7 +5072,18 @@ else boot();
     <h2>11. Refunds and Chargebacks</h2>
     <p>Refunds are issued through GalaxyVy or Stripe. When a payment is refunded or a buyer wins a chargeback, the full refunded amount is taken back from the seller (your share from your GalaxyVy balance or your Stripe account, and the rest from your GalaxyVy balance), and any related referral reward is reversed. GalaxyVy’s platform fee is not returned on refunds or chargebacks. If a buyer opens a chargeback, the card network’s dispute fee is also taken from your GalaxyVy balance; if the chargeback is decided in your favour, the money (and any dispute fee returned to us) goes back to your balance. If this makes your GalaxyVy balance negative, future sales cover it before you can withdraw again.</p>
 
-    <h2>12. Content Rules</h2>
+    <h2>12. Dropshipping</h2>
+    <p>Sellers can sell products supplied by CJdropshipping (“CJ”). If you do:</p>
+    <ul>
+      <li>You must verify your identity first, and you connect your <strong>own</strong> CJ account. Your agreement with CJ is between you and CJ; GalaxyVy is not a party to it. Your CJ API key is stored encrypted and used only to place, pay for and track your orders.</li>
+      <li>When a buyer pays, GalaxyVy sends the order and the buyer’s delivery details to CJ and asks CJ to pay for it from your CJ wallet. Keeping enough money in your CJ wallet, and paying any order CJ cannot pay automatically, is your responsibility.</li>
+      <li>Your share of a dropship sale stays on hold and cannot be withdrawn until CJ provides a tracking number. The normal holding period then applies.</li>
+      <li>If an order has not shipped within 10 days of payment, the buyer is refunded in full automatically. As with any refund, the full amount is taken from your balance and GalaxyVy’s fee is not returned. Getting money back from CJ for an order you paid for is between you and CJ.</li>
+      <li>You remain the seller: you are responsible for the products you list, their descriptions and prices, their legality in the countries you ship to, delivery, returns, and answering buyers. Branded, copied or counterfeit products are not allowed.</li>
+      <li>We may limit how many dropship sales you can take each day, mark products sold out when CJ is out of stock or the price no longer covers CJ’s cost, and pause dropshipping on your account if buyers dispute payments.</li>
+    </ul>
+
+    <h2>13. Content Rules</h2>
     <p>You are responsible for everything you post, upload or sell, including subscriber-only posts. You must not post or sell:</p>
     <ul>
       <li>Any sexual content involving minors, or anything that sexualises or endangers children</li>
@@ -5082,10 +5096,10 @@ else boot();
     </ul>
     <p>Anyone can report a post or profile. We review reports and may remove content, suspend accounts and, where the law requires, report content to the authorities, including reports of child sexual abuse material to the relevant child protection organisations.</p>
 
-    <h2>13. Copyright</h2>
+    <h2>14. Copyright</h2>
     <p>If you believe content on GalaxyVy infringes your copyright, email <strong>legal@galaxyvy.com</strong> with the link to the content, proof that you own the rights, and your contact details. We will review it and remove infringing content. Repeat infringers lose their accounts.</p>
 
-    <h2>14. Prohibited Activities</h2>
+    <h2>15. Prohibited Activities</h2>
     <ul>
       <li>Filing chargebacks or disputes in bad faith</li>
       <li>Creating multiple accounts to abuse referrals or other features</li>
@@ -5094,25 +5108,25 @@ else boot();
       <li>Giving false identity, country or bank details</li>
     </ul>
 
-    <h2>15. Suspension and Termination</h2>
+    <h2>16. Suspension and Termination</h2>
     <p>We may suspend or close your account, remove content, or pause payments and withdrawals if you break these terms, if we suspect fraud or illegal activity, or if our payment partners require it. You may close your account at any time by contacting us. On closure, any balance GalaxyVy holds for you above the minimum withdrawal is paid out within a reasonable time, after the payment hold and any refunds, chargebacks or amounts owed are settled, unless the law or a fraud investigation prevents it.</p>
 
-    <h2>16. Disclaimers</h2>
+    <h2>17. Disclaimers</h2>
     <p>GalaxyVy is provided “as is” and “as available”, without warranties of any kind. We do not guarantee uninterrupted or error-free service, and we are not responsible for the products sellers sell, or for downtime or failures of payment processors and other third parties.</p>
 
-    <h2>17. Limitation of Liability</h2>
+    <h2>18. Limitation of Liability</h2>
     <p>To the maximum extent permitted by law, GalaxyVy’s total liability for any claim relating to these terms or the service is limited to the fees you paid to GalaxyVy in the 12 months before the claim.</p>
 
-    <h2>18. Indemnification</h2>
+    <h2>19. Indemnification</h2>
     <p>You agree to indemnify and hold harmless GalaxyVy and its team from any claims, losses or expenses (including legal fees) arising from your use of the platform, what you sell or post, your breach of these terms, or your violation of anyone else’s rights.</p>
 
-    <h2>19. Governing Law</h2>
+    <h2>20. Governing Law</h2>
     <p>These terms are governed by the laws of the jurisdiction in which GalaxyVy is registered, and any disputes will be resolved by its courts, unless the law where you live gives you rights that cannot be waived.</p>
 
-    <h2>20. Changes to These Terms</h2>
+    <h2>21. Changes to These Terms</h2>
     <p>We may update these terms. We will give at least 14 days’ notice of important changes by email or in the app. Continuing to use GalaxyVy after changes take effect means you accept them.</p>
 
-    <h2>21. Contact Us</h2>
+    <h2>22. Contact Us</h2>
     <p>Questions or legal notices: <strong>legal@galaxyvy.com</strong>. Help with your account: <strong>support@galaxyvy.com</strong>.</p>
   </div>
   <div class="pol-footer">
