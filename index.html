@@ -4476,7 +4476,8 @@ async function loadDropship() {
       ${o.cj_order_id ? `<br>CJ order: ${esc(o.cj_order_id)}${o.cj_status ? ' (' + esc(o.cj_status) + ')' : ''}` : ''}
       ${o.tracking ? `<br>Tracking: ${esc(o.carrier || '')} ${esc(o.tracking)}` : ''}
       ${o.error ? `<br><span style="color:#b42318">${esc(o.error)}</span>` : ''}
-      ${['failed', 'held', 'unpaid'].includes(o.status) ? `<br><button class="bxs" style="margin-top:.4rem" onclick="dsRetry('${esc(o.id)}', this)">Retry</button>` : ''}</div>`).join('')
+      ${o.status === 'unpaid' ? `<br><span style="color:var(--ink3)">Top up your CJ wallet and pay this order in CJ (My Orders). We check every hour.</span>` : ''}
+      ${['failed', 'held'].includes(o.status) && !o.cj_order_id ? `<br><button class="bxs" style="margin-top:.4rem" onclick="dsRetry('${esc(o.id)}', this)">Retry</button>` : ''}</div>`).join('')
       : '<div class="em">No dropship orders yet.</div>';
     g('ds-items').innerHTML = d.items.length ? d.items.map(i => `<div class="ds-o"><b>${esc(i.name)}</b>${i.sold_out ? '<span class="tag failed">Sold out</span>' : ''}<br>
       Price $${esc(String(i.price))} · CJ cost $${Number(i.cost || 0).toFixed(2)} · you keep about $${(i.price * 0.81 - (i.cost || 0)).toFixed(2)}<br>

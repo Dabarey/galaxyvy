@@ -2806,7 +2806,7 @@ async function dropshipOrders(env, request) {
 }
 async function dropshipRetry(env, request, id, ctx) {
   const u = await requireDropship(env, request);
-  const r = await env.DB.prepare("UPDATE dropship_orders SET status = 'pending', attempts = 0, error = NULL, next_try_at = NULL, updated_at = ? WHERE id = ? AND owner_id = ? AND status IN ('failed','held','unpaid')")
+  const r = await env.DB.prepare("UPDATE dropship_orders SET status = 'pending', attempts = 0, error = NULL, next_try_at = NULL, updated_at = ? WHERE id = ? AND owner_id = ? AND status IN ('failed','held') AND cj_order_id IS NULL")
     .bind(nowIso(), String(id).slice(0, 64), u.id).run();
   if (!r.meta.changes) throw bad("This order can't be retried.");
   ctx.waitUntil(dropshipRun(env));
@@ -2860,7 +2860,7 @@ async function dropshipRun(env) {
     const s = d.ship_json ? JSON.parse(d.ship_json) : {};
     const autoPay = !!owner.cj_auto_pay;
     const r = await cj(env, owner, "/shopping/order/createOrderV2", { method: "POST", body: {
-      orderNumber: `GV-${d.txn_id}`.slice(0, 50), shippingCountryCode: s.country_code, shippingCountry: s.country, shippingProvince: s.region || s.city, shippingCity: s.city,
+      orderNumber: (`GV-${d.txn_id}` + (d.cj_status === "CANCELLED" ? "-" + Date.now().toString(36) : "")).slice(0, 50), shippingCountryCode: s.country_code, shippingCountry: s.country, shippingProvince: s.region || s.city, shippingCity: s.city,
       shippingAddress: s.line1, shippingAddress2: s.line2 || void 0, shippingZip: s.postal || void 0, shippingPhone: s.phone, shippingCustomerName: s.name,
       logisticName: d.dropship_logistic, fromCountryCode: d.dropship_from || "CN", payType: autoPay ? 2 : 3, platform: "Api",
       remark: "GalaxyVy order", products: [{ vid: d.dropship_vid, quantity: 1 }]
@@ -2871,7 +2871,7 @@ async function dropshipRun(env) {
       const cost = +(r.data.actualPayment ?? r.data.orderAmount) || d.dropship_cost_usd || null;
       await env.DB.prepare("UPDATE dropship_orders SET status = ?, cj_order_id = ?, cj_status = ?, cost_usd = ?, error = NULL, attempts = attempts + 1, updated_at = ? WHERE id = ?")
         .bind(unpaid ? "unpaid" : "placed", String(r.data.orderId || r.data.orderNumber), st || null, cost, now, d.id).run();
-      if (unpaid) await dsNotify(env, owner, "Pay this order at CJ", [`Order for: ${d.txn_desc}`, `CJ order: ${r.data.orderId || r.data.orderNumber}`, autoPay ? "Your CJ wallet may be too low. Top it up and pay the order in your CJ account." : "Auto-pay is off: pay this order in your CJ account.", `If it doesn't ship within ${DS_REFUND_DAYS(env)} days of the sale, the buyer is refunded automatically.`]);
+      if (unpaid) await dsNotify(env, owner, "Pay this order at CJ", [`Order for: ${d.txn_desc}`, `CJ order: ${r.data.orderId || r.data.orderNumber}`, autoPay ? "Your CJ wallet was too low to pay it. Top up your CJ wallet and pay this order in your CJ account (My Orders). GalaxyVy checks every hour and sends tracking to the buyer once it ships." : "Auto-pay is off: pay this order in your CJ account.", `If it doesn't ship within ${DS_REFUND_DAYS(env)} days of the sale, the buyer is refunded automatically.`]);
     } else {
       const attempts = (d.attempts || 0) + 1, failed = attempts >= 3;
       await env.DB.prepare("UPDATE dropship_orders SET status = ?, error = ?, attempts = ?, next_try_at = ?, updated_at = ? WHERE id = ?")
@@ -2899,8 +2899,8 @@ async function dropshipRun(env) {
       ]);
       if (d.payer_email) await shippedEmail(env, { to: d.payer_email, business: owner?.business_name || owner?.full_name || "The seller", description: d.txn_desc, carrier, tracking: track, trackingLink: null, shipping: d.ship_json ? JSON.parse(d.ship_json) : null });
     } else if (st === "CANCELLED") {
-      await env.DB.prepare("UPDATE dropship_orders SET status = 'failed', cj_status = ?, error = 'Cancelled at CJ', checked_at = ?, updated_at = ? WHERE id = ?").bind(st, now, now, d.id).run();
-      await dsNotify(env, owner, "Order cancelled at CJ", [`Order for: ${d.txn_desc}`, `CJ order: ${d.cj_order_id}`, "Press Retry to place it again.", `If it doesn't ship within ${DS_REFUND_DAYS(env)} days of the sale, the buyer is refunded automatically.`]);
+      await env.DB.prepare("UPDATE dropship_orders SET status = 'failed', cj_status = ?, error = 'Cancelled at CJ', cj_order_id = NULL, checked_at = ?, updated_at = ? WHERE id = ?").bind(st, now, now, d.id).run();
+      await dsNotify(env, owner, "Order cancelled at CJ", [`Order for: ${d.txn_desc}`, `CJ order: ${d.cj_order_id}`, "Press Retry on the order to place it again.", `If it doesn't ship within ${DS_REFUND_DAYS(env)} days of the sale, the buyer is refunded automatically.`]);
     } else {
       const paid = ["PENDING", "PROCESSING", "UNSHIPPED", "SHIPPED", "DELIVERED"].includes(st);
       await env.DB.prepare("UPDATE dropship_orders SET status = ?, cj_status = ?, checked_at = ?, updated_at = ? WHERE id = ?").bind(paid ? "placed" : d.status, st || d.cj_status, now, now, d.id).run();
