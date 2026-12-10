@@ -1340,6 +1340,47 @@ async function recordPayment(env, ctx, order, p) {
   }
   return txn;
 }
+// Card disputes: the seller pays Stripe's dispute fee, and gets the money back if GalaxyVy wins the dispute
+var disputeFeeOf = (env, obj, sign) => {
+  // sign -1: the fee Stripe charged when the dispute opened; +1: a fee Stripe gave back after a win
+  const bts = Array.isArray(obj.balance_transactions) ? obj.balance_transactions : [];
+  const bt = bts.find((b) => b && typeof b === "object" && (sign < 0 ? b.amount < 0 : b.amount > 0));
+  if (bt && typeof bt.fee === "number") return { amount: sign < 0 ? Math.max(0, bt.fee) : Math.max(0, -bt.fee), currency: String(bt.currency || "usd").toUpperCase() };
+  return sign < 0 ? { amount: parseInt(env.DISPUTE_FEE_MINOR || "1500", 10), currency: (env.DISPUTE_FEE_CURRENCY || "USD").toUpperCase() } : { amount: 0, currency: "USD" };
+};
+async function disputeFee(env, ctx, txn, obj, sign) {
+  const f = disputeFeeOf(env, obj, sign);
+  if (!(f.amount > 0)) return;
+  const note = `${sign < 0 ? "dispute-fee" : "dispute-fee-back"}:${obj.id}`;
+  await env.DB.prepare(
+    "INSERT INTO ledger (id, user_id, currency, amount_minor, kind, txn_id, note) SELECT ?,?,?,?,'adjustment',?,? WHERE NOT EXISTS (SELECT 1 FROM ledger WHERE txn_id = ? AND note = ?)"
+  ).bind(newId(), txn.owner_id, f.currency, sign * f.amount, txn.id, note, txn.id, note).run();
+}
+async function disputeWon(env, ctx, txn, obj) {
+  const ref = `dispute-${obj.id}`;
+  const r = await env.DB.prepare("SELECT id, amount_minor FROM refunds WHERE provider_refund_id = ? AND txn_id = ?").bind(ref, txn.id).first();
+  if (!r) return;
+  const done = `dispute-won:${obj.id}`;
+  if (await env.DB.prepare("SELECT 1 FROM ledger WHERE txn_id = ? AND note = ?").bind(txn.id, done).first()) return;
+  // Give back exactly what was taken for this dispute (seller and referrer), and undo the refund on the transaction
+  const { results: taken } = await env.DB.prepare("SELECT user_id, currency, kind, amount_minor FROM ledger WHERE txn_id = ? AND note = ? AND kind IN ('refund','referral_reversal')").bind(txn.id, ref).all();
+  const stmts = taken.map((x) => env.DB.prepare("INSERT INTO ledger (id, user_id, currency, amount_minor, kind, txn_id, note) VALUES (?,?,?,?,'adjustment',?,?)").bind(newId(), x.user_id, x.currency, -x.amount_minor, txn.id, done));
+  if (!taken.length) stmts.push(env.DB.prepare("INSERT INTO ledger (id, user_id, currency, amount_minor, kind, txn_id, note) VALUES (?,?,?,0,'adjustment',?,?)").bind(newId(), txn.owner_id, txn.currency, txn.id, done));
+  stmts.push(env.DB.prepare(
+    `UPDATE transactions SET refunded_minor = MAX(0, refunded_minor - ?),
+       status = CASE WHEN refunded_minor - ? <= 0 THEN 'succeeded' ELSE 'partially_refunded' END WHERE id = ?`
+  ).bind(r.amount_minor, r.amount_minor, txn.id));
+  await env.DB.batch(stmts);
+  await disputeFee(env, ctx, txn, obj, 1);
+  // Connect sale: the creator's share was reversed from their Stripe account; pay it back to them as balance
+  const owner = await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(txn.owner_id).first();
+  if (txn.dest_account) {
+    const back = Math.round(r.amount_minor * txn.net_minor / txn.gross_minor);
+    await env.DB.prepare("INSERT INTO ledger (id, user_id, currency, amount_minor, kind, txn_id, note) VALUES (?,?,?,?,'adjustment',?,?)").bind(newId(), txn.owner_id, txn.currency, back, txn.id, done + ":connect").run();
+  }
+  if (owner?.email) ctx.waitUntil(sendEmail(env, { to: owner.email, subject: "\u2705 You won a card dispute", text: `The bank decided in your favour on the dispute for "${txn.description || "a payment"}". The money is back in your GalaxyVy balance.` }));
+  ctx.waitUntil(alert(env, "Dispute won", [`Transaction ${txn.id}`, `Amount: ${money(r.amount_minor, txn.currency)} returned to the seller's balance`]));
+}
 async function applyRefund(env, ctx, txn, provider, refundRef, amountMinor) {
   const remaining = txn.gross_minor - txn.refunded_minor;
   const d = Math.min(Math.max(0, amountMinor), remaining);
@@ -1516,7 +1557,15 @@ async function stripeOneTimeEvent(env, ctx, event) {
   }
   if (event.type === "charge.dispute.funds_withdrawn") {
     const txn = obj.payment_intent && await env.DB.prepare("SELECT * FROM transactions WHERE provider = 'stripe' AND provider_ref = ?").bind(obj.payment_intent).first();
-    if (txn) await applyRefund(env, ctx, txn, "stripe", `dispute-${obj.id}`, obj.amount);
+    if (txn) {
+      await applyRefund(env, ctx, txn, "stripe", `dispute-${obj.id}`, obj.amount);
+      await disputeFee(env, ctx, txn, obj, -1);
+    }
+    return true;
+  }
+  if (event.type === "charge.dispute.funds_reinstated") {
+    const txn = obj.payment_intent && await env.DB.prepare("SELECT * FROM transactions WHERE provider = 'stripe' AND provider_ref = ?").bind(obj.payment_intent).first();
+    if (txn) await disputeWon(env, ctx, txn, obj);
     return true;
   }
   return false;
