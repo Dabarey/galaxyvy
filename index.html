@@ -5003,7 +5003,6 @@ document.addEventListener('keydown', e => {
         <div class="ig-av" id="ig-av">👤</div>
       </div>
       <div class="ig-stats">
-        <div class="ig-stat"><div class="ig-stat-n" id="ig-posts">0</div><div class="ig-stat-l">posts</div></div>
         <div class="ig-stat"><div class="ig-stat-n" id="ig-followers">0</div><div class="ig-stat-l">followers</div></div>
         <div class="ig-stat"><div class="ig-stat-n" id="ig-following">0</div><div class="ig-stat-l">following</div></div>
       </div>
@@ -5198,7 +5197,7 @@ async function initProfile(refCode) {
   if (rl) rl.href = location.pathname + '?ref=' + encodeURIComponent(prof.ref_code);
 
   const items = d.items;
-  document.getElementById('ig-posts').textContent = items.length;
+  // The post count is not shown on profiles (kept private for every seller)
   document.getElementById('ig-followers').textContent = d.followers;
   document.getElementById('ig-following').textContent = d.following;
 
