@@ -3786,8 +3786,8 @@ var base = (env, url) => (env.APP_URL || url.origin).replace(/\/$/, "");
 var PAGE_PATH = /^\/[A-Za-z0-9_]{3,30}\/?$/;
 var profileUrl = (b, p) => p.username ? `${b}/${p.username}` : `${b}/?u=${p.ref_code}`;
 var HOME = {
-  title: "GalaxyVy \u2014 Payment Links for Creators",
-  description: "Create a payment link in minutes and get paid by card. Collections, subscriptions, pay links and a 1% referral programme. Free to join, no monthly fees."
+  title: "GalaxyVy \u2014 Sell from Instagram, get paid with a link",
+  description: "Pay links for your DMs, monthly fan subscriptions, digital downloads, shipping and dropshipping. Free to start, $0 a month: you only pay a fee when you sell."
 };
 async function metaFor(env, url) {
   const b = base(env, url);
@@ -3795,7 +3795,7 @@ async function metaFor(env, url) {
   const path = url.pathname.replace(/\/$/, "").slice(1).toLowerCase();
   if (path === "help") return {
     title: "Help & FAQ | GalaxyVy",
-    image: b + "/og.png",
+    image: b + "/og-v2.png",
     bigImage: true,
     url: b + "/help",
     type: "website",
@@ -3813,9 +3813,9 @@ async function metaFor(env, url) {
       if (i && i.is_post) {
         const seller = i.business_name || i.full_name || "a GalaxyVy seller";
         // Locked posts never show their photo or caption in previews
-        if (i.fans_only) return { title: `Subscribers-only post | ${clip(seller, 50)}`, description: `Subscribe to ${seller} on GalaxyVy to see this post and all their subscriber-only posts.`, image: b + "/og.png", bigImage: true, url: `${b}/?pay=col:${i.id}`, type: "article", noindex: true };
+        if (i.fans_only) return { title: `Subscribers-only post | ${clip(seller, 50)}`, description: `Subscribe to ${seller} on GalaxyVy to see this post and all their subscriber-only posts.`, image: b + "/og-v2.png", bigImage: true, url: `${b}/?pay=col:${i.id}`, type: "article", noindex: true };
         const img = i.image_key ? `/api/posts/${i.id}/photo` : null;
-        return { title: `${clip(i.description || "Post", 70)} | ${clip(seller, 40)}`, description: clip(`${i.description ? i.description + " — " : ""}A post by ${seller} on GalaxyVy.`, 200), image: img ? b + img : b + "/og.png", bigImage: !!img, url: `${b}/?pay=col:${i.id}`, type: "article", noindex: false };
+        return { title: `${clip(i.description || "Post", 70)} | ${clip(seller, 40)}`, description: clip(`${i.description ? i.description + " — " : ""}A post by ${seller} on GalaxyVy.`, 200), image: img ? b + img : b + "/og-v2.png", bigImage: !!img, url: `${b}/?pay=col:${i.id}`, type: "article", noindex: false };
       }
       if (i) {
         const seller = i.business_name || i.full_name || "a GalaxyVy seller";
@@ -3827,7 +3827,7 @@ async function metaFor(env, url) {
         return {
           title: `${clip(i.name, 70)} \u2014 ${amount}${per} | ${clip(seller, 40)}`,
           description: clip(`${i.description || i.note || ""}${i.description || i.note ? " \u2014 " : ""}Pay ${seller} ${amount}${per}${ship} securely by card on GalaxyVy.`, 200),
-          image: img ? b + img : b + "/og.png",
+          image: img ? b + img : b + "/og-v2.png",
           bigImage: !!img,
           url: `${b}/?pay=${type}:${i.id}`,
           type: "product",
@@ -3838,7 +3838,7 @@ async function metaFor(env, url) {
         };
       }
     }
-    return { ...HOME, title: "Payment link not found | GalaxyVy", image: b + "/og.png", url: b + "/", noindex: true };
+    return { ...HOME, title: "Payment link not found | GalaxyVy", image: b + "/og-v2.png", url: b + "/", noindex: true };
   }
   if (u) {
     const code = String(u).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
@@ -3853,7 +3853,7 @@ async function metaFor(env, url) {
       return {
         title: `${clip(name, 60)} | GalaxyVy`,
         description: clip(p.bio ? `${p.bio} \u2014 Shop and pay ${name} on GalaxyVy.` : `Shop and pay ${name} by card on GalaxyVy.`, 200),
-        image: img ? b + img : b + "/og.png",
+        image: img ? b + img : b + "/og-v2.png",
         bigImage: false,
         url: profileUrl(b, p),
         type: "profile",
@@ -3861,10 +3861,10 @@ async function metaFor(env, url) {
         // empty profiles add nothing to search
       };
     }
-    return { ...HOME, title: "Profile not found | GalaxyVy", image: b + "/og.png", url: b + "/", noindex: true };
+    return { ...HOME, title: "Profile not found | GalaxyVy", image: b + "/og-v2.png", url: b + "/", noindex: true };
   }
   const priv = ["reset", "verify", "cancel_sub", "ref", "kyc", "connect"].some((k) => url.searchParams.has(k));
-  return { ...HOME, image: b + "/og.png", bigImage: true, url: b + "/", type: "website", noindex: priv };
+  return { ...HOME, image: b + "/og-v2.png", bigImage: true, url: b + "/", type: "website", noindex: priv };
 }
 function tags(m) {
   const t = [
@@ -3965,7 +3965,7 @@ async function page(env, request) {
     m = await metaFor(env, url);
   } catch (e) {
     console.error("seo meta", e?.stack || e);
-    m = { ...HOME, image: base(env, url) + "/og.png", url: base(env, url) + "/" };
+    m = { ...HOME, image: base(env, url) + "/og-v2.png", url: base(env, url) + "/" };
   }
   const res = new HTMLRewriter().on("title", { element(el) {
     el.setInnerContent(m.title);
