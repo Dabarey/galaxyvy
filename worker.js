@@ -1516,12 +1516,18 @@ async function startRow(env, request, provider) {
   if (item.type !== "sub") throw bad("This link is not a subscription");
   if (item.hidden) throw bad("This subscription plan is no longer available.", "plan_retired");
   const signedIn = await getSessionUser(env, request);
+  // Profile subscriptions unlock posts, so they must belong to an account: sign in (Google or email) first
+  if (item.profile_plan) {
+    if (!signedIn) throw new HttpError(401, "Please sign in to subscribe, so your subscriber posts unlock on any device.", "login_required");
+    if (signedIn.id === item.user_id) throw bad("You can't subscribe to your own profile.");
+    if (!signedIn.email_verified) throw bad("Confirm your email address first — check your inbox for our link, then try again.", "email_unverified");
+  }
   const row = {
     id: newId(),
     item_id: item.id,
     owner_id: item.user_id,
     provider,
-    payer_email: emailOf(b.email),
+    payer_email: item.profile_plan ? emailOf(signedIn.email) : emailOf(b.email),
     payer_name: str(b.name, { max: 120, field: "Name" }) || null,
     amount_minor: item.amount_minor,
     currency: item.currency,

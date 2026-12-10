@@ -35,6 +35,9 @@ html{scroll-behavior:smooth;}
 .tile-vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
 .co-vid{display:block;width:100%;max-height:78vh;background:#000;border-radius:14px 14px 0 0}
 .play-badge{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:54px;height:54px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.3rem;padding-left:4px;pointer-events:none}
+.co-login{background:var(--bg2,#f8fafc);border:1px solid var(--bord);border-radius:14px;padding:1rem;text-align:center}
+.co-login p{font-size:.82rem;color:var(--ink2);margin:.35rem 0 .8rem;line-height:1.45}
+.co-login .google-btn{width:100%}
 .legal-note{font-size:.72rem;line-height:1.5;color:var(--ink3);text-align:center;margin:.7rem auto 0;max-width:340px}.legal-note a{color:var(--ink2);text-decoration:underline}
 body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;font-size:15px;line-height:1.6;overflow-x:hidden;}
 button,input,select,textarea{font-family:inherit;}
@@ -3537,6 +3540,10 @@ function fanLoginHint(verified) {
   if (verified === false) return '<div class="fan-hint">Already subscribed with this email? Confirm your email address first — check your inbox for our link.</div>';
   return '<div class="fan-hint">Subscribed with a different email? Log in with that email to see this post.</div>';
 }
+function subLogin(how) {
+  try { sessionStorage.setItem('vy_return', location.href); } catch (e) {}
+  if (how === 'google') doGoogleLogin(); else showView('login');
+}
 function fanLogin() { try { sessionStorage.setItem('vy_return', location.href); } catch (e) {} showView('login'); }
 function renderPostPage(d) {
   const item = d.item, seller = d.seller || {};
@@ -3733,6 +3740,22 @@ async function initCheckout(type, id) {
     </div>`;
 
   if (seller && seller.can_pay === false) { const pay = g('co-pay'), cb = g('co-confirm-btn'); if (pay) pay.style.display = 'none'; if (cb) cb.style.display = 'none'; return; }
+  // Profile subscriptions need an account first (Google is one tap); afterwards the fan comes straight back here
+  if (isSub && item.profile_plan) {
+    if (!currentUser) {
+      const gIcon = (document.querySelector('.google-btn svg') || {}).outerHTML || '';
+      g('co-pay').innerHTML = `<div class="co-login">
+        <div class="co-lbl" style="text-align:center">Sign in to subscribe</div>
+        <p>Your subscription is linked to your account, so ${esc(business)}'s subscriber posts unlock on any device.</p>
+        <button class="google-btn" onclick="subLogin('google')">${gIcon} Continue with Google</button>
+        <button class="bxs" style="width:100%;margin-top:.55rem" onclick="subLogin('email')">Log in or sign up with email</button>
+      </div>`;
+      return;
+    }
+    const ce = g('co-email'), cn = g('co-name');
+    if (ce) { ce.value = currentUser.email || ''; ce.readOnly = true; ce.title = 'Your subscription is linked to this account'; }
+    if (cn && !cn.value) cn.value = currentUser.full_name || '';
+  }
   if (item.sold_out) {
     const pay = g('co-pay'), cb = g('co-confirm-btn'); if (pay) pay.style.display = 'none'; if (cb) cb.style.display = 'none';
     const hd = document.querySelector('#co-card .co-hd'); if (hd) hd.insertAdjacentHTML('beforeend', '<div class="co-soldout">⛔ Sold out</div>');
