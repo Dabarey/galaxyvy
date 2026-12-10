@@ -295,6 +295,7 @@ tbody tr:hover td{background:var(--bg);}
 .mnb.active{color:var(--acc);}
 .mnic{font-size:1.1rem;}
 .co-ship select{width:100%;padding:.7rem .75rem;border:1px solid var(--bord);border-radius:10px;background:var(--surf,#fff);color:var(--ink1);font:inherit;font-size:.9rem;}
+.ds-steps{margin:.2rem 0 1rem 1.1rem;padding:0;font-size:.84rem;line-height:1.55;color:var(--ink2);}.ds-steps li{margin:.2rem 0;}
 .ds-row{display:flex;gap:.5rem;}.ds-row input{flex:1;min-width:0;}.ds-row .bxs{flex:0 0 auto;width:auto;padding-left:1.1rem;padding-right:1.1rem;}
 .ds-prod{display:flex;gap:.8rem;align-items:center;margin:.9rem 0;}.ds-prod img{width:72px;height:72px;object-fit:cover;border-radius:10px;background:var(--al);flex-shrink:0;}
 .ds-cc{display:flex;flex-wrap:wrap;gap:.35rem;}.ds-cc label{display:inline-flex;align-items:center;gap:.3rem;font-size:.78rem;font-weight:600;border:1px solid var(--bord);border-radius:999px;padding:.3rem .6rem;cursor:pointer;text-transform:none;letter-spacing:0;color:var(--ink1);margin:0;}
@@ -1588,7 +1589,23 @@ async function renderUserDash() {
     <div class="panel" id="p-ds">
       <div class="pt">Dropship</div><div class="ps">Add a CJdropshipping product as a pay link. When someone buys, the order is placed at CJ for you and the tracking number is emailed to the buyer.</div>
       <div id="ds-status" class="ds-status"></div>
-      <div class="fs" style="max-width:560px">
+      <div class="fs" id="ds-connect" style="max-width:560px" hidden>
+        <h3>Connect your CJdropshipping account</h3>
+        <ol class="ds-steps">
+          <li>Make a free account at <a href="https://cjdropshipping.com" target="_blank" rel="noopener">cjdropshipping.com</a>.</li>
+          <li>Add money to your CJ wallet. CJ takes the product and shipping cost from it for each order.</li>
+          <li>In CJ, open <b>Authorization → API</b> and copy your API key.</li>
+          <li>Paste it below. It's stored encrypted, and only used to place your orders.</li>
+        </ol>
+        <div class="fg"><label>CJ API key</label><div class="ds-row"><input type="password" id="ds-key" autocomplete="off" placeholder="Paste your CJ API key" maxlength="300"><button type="button" class="bxs" id="ds-kbtn" onclick="dsConnect()">Connect</button></div></div>
+      </div>
+      <div class="fs" id="ds-settings" style="max-width:560px" hidden>
+        <h3>CJ settings</h3>
+        <div class="fg"><label class="ship-toggle"><input type="checkbox" id="ds-auto" onchange="dsSaveSettings()"><span>Pay CJ orders automatically from my CJ wallet</span></label></div>
+        <div class="fg"><label>Daily CJ spending limit (USD)</label><div class="ds-row"><input type="number" id="ds-cap" min="10" max="5000" step="1"><button type="button" class="bxs" onclick="dsSaveSettings()">Save</button></div></div>
+        <button type="button" class="bxs" onclick="dsDisconnect()">Disconnect CJ</button>
+      </div>
+      <div class="fs" id="ds-add" style="max-width:560px" hidden>
         <h3>Add a product</h3>
         <div class="fg"><label>CJ product link, ID or SKU</label><div class="ds-row"><input type="text" id="ds-ref" placeholder="https://cjdropshipping.com/product/…-p-….html" maxlength="400"><button type="button" class="bxs" id="ds-look" onclick="dsLookup()">Find</button></div></div>
         <div id="ds-step2" hidden>
@@ -3771,7 +3788,7 @@ async function initCheckout(type, id) {
             <input type="text" id="co-s-line2" placeholder="Apartment, suite, etc. (optional)" autocomplete="address-line2" maxlength="200">
             <div class="co-ship-2"><input type="text" id="co-s-city" placeholder="City" autocomplete="address-level2" maxlength="100"><input type="text" id="co-s-postal" placeholder="Postal code" autocomplete="postal-code" maxlength="30"></div>
             <div class="co-ship-2"><input type="text" id="co-s-region" placeholder="State / Province${item.dropship ? '' : ' (optional)'}" autocomplete="address-level1" maxlength="100">${item.dropship ? `<select id="co-s-country" autocomplete="country" aria-label="Country"><option value="">Country</option>${item.dropship.countries.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('')}</select>` : '<input type="text" id="co-s-country" placeholder="Country" autocomplete="country-name" maxlength="80">'}</div>
-            ${item.dropship && item.dropship.days ? `<p class="co-ship-note">🚚 Delivery in about ${esc(item.dropship.days)} days. Tracking is emailed when it ships.</p>` : ''}
+            ${item.dropship ? `<p class="co-ship-note">🚚 Ships from overseas · ${item.dropship.days ? `about ${esc(item.dropship.days)} days` : `1–3 weeks`} · tracking emailed when it ships · import tax may apply</p>` : ''}
           </div>` : ''}
           ${isSub ? '' : `<textarea id="co-note" maxlength="300" placeholder="Message to ${esc(business)} (optional) — e.g. order number, size, delivery details"></textarea>`}
         </div>
@@ -4438,14 +4455,22 @@ function dashHome() {
 // ---------- Dropship (CJdropshipping) ----------
 let _ds = null;
 const DS_DEFAULT_CC = ['US', 'GB', 'CA', 'AU'];
-const DS_TAG = { pending: 'Sending to CJ', placed: 'Ordered at CJ', unpaid: 'Needs payment at CJ', shipped: 'Shipped', failed: 'Failed', held: 'On hold', skipped: 'Skipped (refunded)' };
+const DS_TAG = { pending: 'Sending to CJ', placed: 'Ordered at CJ', unpaid: 'Needs payment at CJ', shipped: 'Shipped', failed: 'Failed', held: 'On hold', skipped: 'Skipped (refunded)', refunded: 'Buyer refunded' };
 async function loadDropship() {
   const st = g('ds-status');
   try {
     const d = await api('GET', '/api/dropship');
-    st.innerHTML = d.connected
-      ? `✅ CJdropshipping connected. Orders are ${d.auto_pay ? 'paid automatically from your CJ wallet' : 'created at CJ for you to pay'} — keep your CJ wallet topped up. Daily limit: $${d.daily_cap}.`
-      : '⚠️ Not connected yet. Add your CJ API key in Cloudflare as the secret <b>CJ_API_KEY</b>.';
+    const ready = d.connected && !d.blocked;
+    st.innerHTML = d.blocked
+      ? `⚠️ ${esc(d.blocked)}${d.kyc_status !== 'verified' ? ` <button class="bxs" style="margin-left:.3rem" onclick="spU('p-account')">Go to Account</button>` : ''}`
+      : d.connected
+        ? `✅ CJdropshipping connected. Orders are ${d.auto_pay ? 'paid automatically from your CJ wallet' : 'created at CJ for you to pay'} — keep your CJ wallet topped up.<br>
+           <span style="color:var(--ink3)">You keep 81% of each sale; CJ's cost comes from your CJ wallet. Your money from a dropship sale is released after CJ gives a tracking number. Orders not shipped within ${d.refund_days} days are refunded to the buyer automatically. Up to ${d.daily_orders} dropship sales a day.</span>`
+        : '🔌 Connect your CJdropshipping account to start.';
+    g('ds-connect').hidden = d.connected || !!d.blocked;
+    g('ds-settings').hidden = !d.connected;
+    g('ds-add').hidden = !ready;
+    if (d.connected) { g('ds-auto').checked = d.auto_pay; if (document.activeElement !== g('ds-cap')) g('ds-cap').value = d.daily_cap; }
     g('ds-orders').innerHTML = d.orders.length ? d.orders.map(o => `<div class="ds-o"><b>${esc(o.description || '')}</b><span class="tag ${esc(o.status)}">${esc(DS_TAG[o.status] || o.status)}</span><br>
       ${esc(o.buyer || '')} · ${esc(o.currency)} ${esc(String(o.amount))}${o.cost != null ? ` · CJ cost $${Number(o.cost).toFixed(2)}` : ''} · ${new Date(o.created_at).toLocaleDateString()}
       ${o.cj_order_id ? `<br>CJ order: ${esc(o.cj_order_id)}${o.cj_status ? ' (' + esc(o.cj_status) + ')' : ''}` : ''}
@@ -4459,6 +4484,21 @@ async function loadDropship() {
       : '<div class="em">No dropship products yet.</div>';
   } catch (e) { st.textContent = e.message; }
 }
+async function dsConnect() {
+  const key = gi('ds-key'); if (!key) { toast('Paste your CJ API key', 'er'); return; }
+  const b = g('ds-kbtn'); b.disabled = true; b.textContent = 'Checking…';
+  try { await api('POST', '/api/dropship/connect', { api_key: key }); g('ds-key').value = ''; toast('CJ connected ✓', 'ok'); loadDropship(); }
+  catch (e) { toast(e.message, 'er'); }
+  b.disabled = false; b.textContent = 'Connect';
+}
+async function dsDisconnect() {
+  if (!confirm('Disconnect CJ? New dropship sales will be paused until you connect again.')) return;
+  try { await api('DELETE', '/api/dropship/connect'); toast('CJ disconnected', 'ok'); loadDropship(); } catch (e) { toast(e.message, 'er'); }
+}
+async function dsSaveSettings() {
+  try { await api('PATCH', '/api/dropship/settings', { auto_pay: g('ds-auto').checked, daily_cap: parseFloat(gi('ds-cap')) }); toast('Saved ✓', 'ok'); }
+  catch (e) { toast(e.message, 'er'); loadDropship(); }
+}
 async function dsLookup() {
   const ref = gi('ds-ref'); if (!ref) { toast('Paste a CJ product link first', 'er'); return; }
   const b = g('ds-look'); b.disabled = true; b.textContent = 'Finding…';
@@ -4466,7 +4506,7 @@ async function dsLookup() {
     const p = await api('POST', '/api/dropship/lookup', { ref });
     _ds = { p, quote: null };
     g('ds-img').src = p.image || ''; g('ds-pname').textContent = p.name || '';
-    g('ds-pinfo').textContent = p.variants.length + ' option' + (p.variants.length === 1 ? '' : 's');
+    g('ds-pinfo').textContent = p.blocked ? '⚠️ Brand-name products can\'t be dropshipped. Choose an unbranded one.' : p.variants.length + ' option' + (p.variants.length === 1 ? '' : 's');
     g('ds-var').innerHTML = p.variants.map((v, i) => `<option value="${i}"${v.stock === 0 ? ' disabled' : ''}>${esc(v.name || 'Default')} — cost $${v.cost.toFixed(2)}${v.stock === 0 ? ' (out of stock)' : v.stock != null ? ' · ' + v.stock + ' in stock' : ''}</option>`).join('');
     const firstOk = p.variants.findIndex(v => v.stock !== 0); if (firstOk >= 0) g('ds-var').value = String(firstOk);
     g('ds-cc').innerHTML = Object.entries(p.countries).map(([c, n]) => `<label><input type="checkbox" value="${c}"${DS_DEFAULT_CC.includes(c) ? ' checked' : ''} onchange="dsVarChanged()">${esc(n)}</label>`).join('');

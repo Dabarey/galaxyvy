@@ -58,9 +58,12 @@
     "PLATFORM_FEE_BPS": "1900",
     "REFERRAL_BPS": "100",
     "MIN_WITHDRAW_BANK": "100",
-    // Dropshipping through CJdropshipping: only these usernames. CJ_API_KEY is a secret set in Cloudflare.
-    "DROPSHIP_USERS": "elysawinkee",
-    "DROPSHIP_DAILY_CAP_USD": "200",
+    // Dropshipping: every ID-verified seller can connect their own CJdropshipping account ("0" turns it off for everyone).
+    // Unshipped dropship orders are refunded after DROPSHIP_REFUND_DAYS; new sellers get DROPSHIP_NEW_DAILY_ORDERS a day.
+    "DROPSHIP_ENABLED": "1",
+    "DROPSHIP_REFUND_DAYS": "10",
+    "DROPSHIP_NEW_DAILY_ORDERS": "5",
+    "DROPSHIP_DAILY_ORDERS": "50",
     "MAX_PAYMENT": "10000",
     "HOLD_DAYS": "7",
     "NEW_ACCOUNT_HOLD_DAYS": "14",
