@@ -1680,7 +1680,7 @@ async function renderUserDash() {
           <div class="fg"><label class="ship-toggle"><input type="checkbox" id="nc-ship" onchange="shipToggle('nc')"><span>📦 Needs shipping — ask the buyer for a delivery address</span></label>
             <div class="ship-fee-wrap" id="nc-sf-wrap" style="display:none"><label>Shipping fee (optional)</label><input type="number" id="nc-sf" placeholder="0.00 = free shipping" min="0" step="0.01"><div class="photo-hint">Added to the price at checkout. The <span class="fee-pct">19%</span> platform fee applies to the total.</div></div></div>
           <div class="fg"><label>Photo (optional)</label><div class="photo-pick"><div class="photo-thumb" id="nc-ph-th">📷</div><div><button type="button" class="bxs" onclick="pickPhoto('nc')">Add photo</button> <button type="button" class="bxs rd" id="nc-ph-rm" style="display:none" onclick="clearPhoto('nc')">Remove</button><div class="photo-hint">Shown in your followers’ feed and on the payment page. Collections with a photo can also appear in Discover.</div></div></div></div>
-          <div class="fg" id="nc-stock-wrap"><label>Stock (optional)</label><input type="number" id="nc-stock" min="0" max="1000000" step="1" inputmode="numeric" placeholder="Unlimited"><div class="photo-hint">How many you have. It goes down with each sale, and buyers see “Sold out” at 0.</div></div>
+          <div class="fg" id="nc-stock-wrap" style="display:none"><label>Stock (optional)</label><input type="number" id="nc-stock" min="0" max="1000000" step="1" inputmode="numeric" placeholder="Unlimited"><div class="photo-hint">How many you have. It goes down with each sale, and buyers see “Sold out” at 0.</div></div>
           <div class="fg"><label>Digital file (optional)</label><div class="photo-pick"><div class="photo-thumb" id="nc-fl-th">📎</div><div><button type="button" class="bxs" onclick="pickFile('nc')">Add file</button> <button type="button" class="bxs rd" id="nc-fl-rm" style="display:none" onclick="clearFile('nc')">Remove</button><div class="photo-hint" id="nc-fl-name">PDF, ebook, music, zip… (max 25 MB). Buyers get a download link right after paying.</div></div></div></div>
           <div class="fg"><label>Description</label><textarea id="nc-d" placeholder="What is this for?"></textarea></div>
           <div class="fee-note" id="nc-fee"></div>
@@ -1748,7 +1748,7 @@ async function renderUserDash() {
           <div class="fg" id="nl-ship-wrap"><label class="ship-toggle"><input type="checkbox" id="nl-ship" onchange="shipToggle('nl')"><span>📦 Needs shipping — ask the buyer for a delivery address</span></label>
             <div class="ship-fee-wrap" id="nl-sf-wrap" style="display:none"><label>Shipping fee (optional)</label><input type="number" id="nl-sf" placeholder="0.00 = free shipping" min="0" step="0.01"><div class="photo-hint">Added to the price at checkout. The <span class="fee-pct">19%</span> platform fee applies to the total.</div></div></div>
           <div class="fg"><label>Photo (optional)</label><div class="photo-pick"><div class="photo-thumb" id="nl-ph-th">📷</div><div><button type="button" class="bxs" onclick="pickPhoto('nl')">Add photo</button> <button type="button" class="bxs rd" id="nl-ph-rm" style="display:none" onclick="clearPhoto('nl')">Remove</button><div class="photo-hint">Shown in your followers’ feed and on the payment page.</div></div></div></div>
-          <div class="fg" id="nl-stock-wrap"><label>Stock (optional)</label><input type="number" id="nl-stock" min="0" max="1000000" step="1" inputmode="numeric" placeholder="Unlimited"><div class="photo-hint">How many you have. It goes down with each sale, and buyers see “Sold out” at 0.</div></div>
+          <div class="fg" id="nl-stock-wrap" style="display:none"><label>Stock (optional)</label><input type="number" id="nl-stock" min="0" max="1000000" step="1" inputmode="numeric" placeholder="Unlimited"><div class="photo-hint">How many you have. It goes down with each sale, and buyers see “Sold out” at 0.</div></div>
           <div class="fg" id="nl-fl-wrap"><label>Digital file (optional)</label><div class="photo-pick"><div class="photo-thumb" id="nl-fl-th">📎</div><div><button type="button" class="bxs" onclick="pickFile('nl')">Add file</button> <button type="button" class="bxs rd" id="nl-fl-rm" style="display:none" onclick="clearFile('nl')">Remove</button><div class="photo-hint" id="nl-fl-name">PDF, ebook, music, zip… (max 25 MB). Buyers get a download link right after paying.</div></div></div></div>
           <div class="fg"><label id="nl-no-l">Description (optional)</label><textarea id="nl-no" placeholder="What is this for?"></textarea></div>
           <div class="fee-note" id="nl-fee"></div>
@@ -2676,6 +2676,9 @@ function dismissInstall() { try { localStorage.setItem('vy_install_dismissed', '
 function shipToggle(prefix) {
   const on = !!g(prefix + '-ship')?.checked;
   if (g(prefix + '-sf-wrap')) g(prefix + '-sf-wrap').style.display = on ? '' : 'none';
+  // Stock only matters for physical items, so it shows only when "Needs shipping" is ticked
+  if (g(prefix + '-stock-wrap')) g(prefix + '-stock-wrap').style.display = on ? '' : 'none';
+  if (!on && g(prefix + '-stock')) g(prefix + '-stock').value = '';
 }
 function shipSettings(prefix) {
   if (!g(prefix + '-ship')?.checked) return {};
@@ -2704,7 +2707,7 @@ function cardActions(type, it, payLabel, table) {
     id: it.id, type, name: it.name, amount: +it.amount, currency: it.currency || 'USD', custom: !!it.custom_amount,
     business: currentProfile?.business_name || currentProfile?.full_name || '', stock: it.stock == null ? null : +it.stock
   };
-  const stockLine = type === 'sub' ? '' : `<div class="txn-sub" style="margin-bottom:.35rem">${it.stock == null ? '📦 Unlimited stock' : +it.stock <= 0 ? '<b style="color:var(--red)">⛔ Sold out</b>' : '📦 ' + (+it.stock) + ' in stock'} · <button class="lnk-btn" data-act="stock" data-key="${esc(key)}">${it.stock == null ? 'Set stock' : 'Edit'}</button></div>`;
+  const stockLine = type === 'sub' || !(it.ship_required || it.stock != null) ? '' : `<div class="txn-sub" style="margin-bottom:.35rem">${it.stock == null ? '📦 Unlimited stock' : +it.stock <= 0 ? '<b style="color:var(--red)">⛔ Sold out</b>' : '📦 ' + (+it.stock) + ' in stock'} · <button class="lnk-btn" data-act="stock" data-key="${esc(key)}">${it.stock == null ? 'Set stock' : 'Edit'}</button></div>`;
   return `${stockLine}${it.has_file ? '<div class="txn-sub" style="margin-bottom:.35rem">📎 Includes a digital download</div>' : ''}<div class="lb"><input readonly value="${esc(coUrl(type, it.id))}"><button data-act="copy">Copy</button></div>
       <div class="cacts mt1">
         <button class="bxs bl" data-act="pay" data-key="${esc(key)}">${payLabel}</button>
@@ -3184,7 +3187,7 @@ async function saveItem(type, body, btnId, btnText, prefix, previewKey) {
   Object.assign(body, shipSettings(prefix));
   const fl = _file[prefix];
   if (fl) body.file_key = fl.key;
-  const stEl = type !== 'sub' && g(prefix + '-stock');
+  const stEl = type !== 'sub' && body.ship_required && g(prefix + '-stock');
   if (stEl && stEl.value.trim() !== '') {
     const n = Number(stEl.value);
     if (!Number.isInteger(n) || n < 0) { toast('Stock must be a whole number, or leave it empty for unlimited', 'er'); stEl.focus(); return null; }
@@ -3238,8 +3241,9 @@ function nlRepeat() { const v = gi('nl-rep'); return v && v !== 'ONE' ? v : null
 function nlRepToggle() {
   const rec = !!nlRepeat();
   // Recurring links: no shipping, files or expiry; they're paid on the checkout page
-  ['nl-ship-wrap', 'nl-fl-wrap', 'nl-stock-wrap'].forEach(id => { if (g(id)) g(id).style.display = rec ? 'none' : ''; });
+  ['nl-ship-wrap', 'nl-fl-wrap'].forEach(id => { if (g(id)) g(id).style.display = rec ? 'none' : ''; });
   if (rec) { clearShip('nl'); clearFile('nl'); }
+  shipToggle('nl');
   if (g('nl-rep-hint')) g('nl-rep-hint').style.display = rec ? '' : 'none';
   if (g('nl-e-wrap')) g('nl-e-wrap').style.display = nlPublic() || rec ? 'none' : '';
   nlPreview();
