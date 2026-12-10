@@ -1360,7 +1360,10 @@ async function applyRefund(env, ctx, txn, provider, refundRef, amountMinor) {
        WHERE id = ? AND EXISTS (SELECT 1 FROM refunds WHERE id = ?)`
     ).bind(d, d, txn.id, refundId)
   ];
-  if (!txn.dest_account) stmts.push(env.DB.prepare(`INSERT INTO ledger (id, user_id, currency, amount_minor, kind, txn_id, note, available_at) SELECT ?,?,?,?,'refund',?,?,? ${onlyIfNew}`).bind(newId(), txn.owner_id, txn.currency, -merchantBack, txn.id, refundRef, await holdOf("sale"), refundId));
+  // GalaxyVy keeps its fee on refunds: the seller covers the whole refund. For Connect sales the creator's share is
+  // reversed from their Stripe account (reverseCreatorShare) and the fee part is owed on their GalaxyVy balance.
+  const sellerPays = txn.dest_account ? d - merchantBack : d;
+  if (sellerPays > 0) stmts.push(env.DB.prepare(`INSERT INTO ledger (id, user_id, currency, amount_minor, kind, txn_id, note, available_at) SELECT ?,?,?,?,'refund',?,?,? ${onlyIfNew}`).bind(newId(), txn.owner_id, txn.currency, -sellerPays, txn.id, refundRef, txn.dest_account ? null : await holdOf("sale"), refundId));
   if (txn.referrer_id && referralBack > 0) {
     stmts.push(env.DB.prepare(`INSERT INTO ledger (id, user_id, currency, amount_minor, kind, txn_id, note, available_at) SELECT ?,?,?,?,'referral_reversal',?,?,? ${onlyIfNew}`).bind(newId(), txn.referrer_id, txn.currency, -referralBack, txn.id, refundRef, await holdOf("referral"), refundId));
   }
