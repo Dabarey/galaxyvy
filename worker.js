@@ -166,7 +166,7 @@ var VIDEO_KEY_RE = /^v\/[0-9a-f-]{36}\.(mp4|mov)$/;
 var MAX_VIDEO_BYTES = 20 * 1024 * 1024;
 var MAX_VIDEO_SECONDS = 6;
 var VIDEO_TYPES = { mp4: "video/mp4", mov: "video/quicktime" };
-var SHIP_FIELDS = { name: 120, phone: 40, line1: 200, line2: 200, city: 100, region: 100, postal: 30, country: 80 };
+var SHIP_FIELDS = { name: 120, phone: 40, line1: 200, line2: 200, city: 100, region: 100, postal: 30, country: 80, country_code: 2 };
 function cleanShipping(raw) {
   if (!raw || typeof raw !== "object") throw bad("Enter your delivery address", "shipping_required");
   const out = {};
@@ -495,6 +495,7 @@ function selfView(env, u) {
     is_admin: isAdmin(env, u),
     has_password: !!u.password_hash,
     has_google: !!u.google_sub,
+    dropship: dropshipAllowed(env, u),
     notify_sales: u.notify_sales == null ? true : !!u.notify_sales,
     kyc: kycView(u),
     kyc_required: kycRequired(env),
@@ -1175,6 +1176,14 @@ async function newOrder(env, request, provider) {
     }
   }
   const ship = item.ship_required ? cleanShipping(b.shipping) : null;
+  if (ship && item.dropship_vid) {
+    const allowed = JSON.parse(item.dropship_countries || "[]");
+    const cc = String(ship.country_code || "").toUpperCase();
+    if (!allowed.includes(cc)) throw bad("Sorry, this item can't be shipped to that country.", "ship_country");
+    ship.country_code = cc; ship.country = DS_COUNTRIES[cc] || ship.country;
+    if (!ship.region) throw bad("Enter your state / province for delivery", "shipping_required");
+    if (!ship.postal) throw bad("Enter your postal code for delivery", "shipping_required");
+  }
   const shipFee = ship ? item.ship_fee_minor || 0 : 0;
   const amount = itemAmount + shipFee;
   const payer_name = str(b.payer_name, { max: 120, field: "Your name" }) || null;
@@ -1215,7 +1224,7 @@ async function recordPayment(env, ctx, order, p) {
     ]));
     throw new HttpError(409, "Payment amount did not match the order. It has been flagged for review.", "amount_mismatch");
   }
-  const item = await env.DB.prepare("SELECT id, type, name, file_key FROM items WHERE id = ?").bind(order.item_id).first();
+  const item = await env.DB.prepare("SELECT id, type, name, file_key, dropship_vid FROM items WHERE id = ?").bind(order.item_id).first();
   const downloadToken = item?.file_key ? newDownloadToken() : null;
   const owner = await env.DB.prepare("SELECT id, email, referrer_id, notify_sales, business_name, full_name FROM users WHERE id = ?").bind(order.owner_id).first();
   const gross = p.grossMinor;
@@ -1275,6 +1284,10 @@ async function recordPayment(env, ctx, order, p) {
   const txn = await env.DB.prepare("SELECT * FROM transactions WHERE provider = ? AND provider_ref = ?").bind(p.provider, p.providerRef).first();
   if (txn.id === txnId) {
     await env.DB.prepare("UPDATE items SET stock = stock - 1 WHERE id = ? AND stock IS NOT NULL AND stock > 0").bind(order.item_id).run();
+    if (item?.dropship_vid && txn.ship_json) {
+      await env.DB.prepare("INSERT OR IGNORE INTO dropship_orders (id, txn_id, item_id, owner_id, status) VALUES (?,?,?,?, 'pending')").bind(newId(), txn.id, order.item_id, order.owner_id).run();
+      ctx.waitUntil(dropshipRun(env).catch((e) => console.error("dropship", e)));
+    }
     const method = "Card";
     const business = owner?.business_name || owner?.full_name || "GalaxyVy";
     await enqueueWebhook(env, ctx, txn.owner_id, "payment.succeeded", {
@@ -2311,6 +2324,7 @@ var itemView = (i) => ({
   expired: !!(i.expires_at && new Date(i.expires_at) < /* @__PURE__ */ new Date()),
   image: postImage(i),
   video: i.video && VIDEO_KEY_RE.test(i.video) ? `/api/posts/${i.id}/video` : null,
+  dropship: i.dropship_vid ? { countries: JSON.parse(i.dropship_countries || "[]").map((c) => ({ code: c, name: DS_COUNTRIES[c] || c })), days: i.dropship_days || null } : null,
   is_post: !!i.is_post,
   profile_plan: !!i.profile_plan,
   hidden: !!i.hidden,
@@ -2536,6 +2550,273 @@ async function setStock(env, request, id) {
   const r = await env.DB.prepare("UPDATE items SET stock = ? WHERE id = ? AND user_id = ? AND type != 'sub' AND deleted_at IS NULL").bind(stock, String(id).slice(0, 64), u.id).run();
   if (!r.meta.changes) throw notFound("Item not found");
   return json({ ok: true, stock });
+}
+// ---------- Dropshipping through CJdropshipping ----------
+// Only for the accounts named in DROPSHIP_USERS (comma-separated usernames). The CJ API key is a Worker secret (CJ_API_KEY).
+// Flow: import a CJ product as a normal pay link -> buyer pays on GalaxyVy -> order is created at CJ and paid from the CJ wallet
+// -> tracking from CJ marks the order shipped and emails the buyer. Daily: stock and price check.
+var CJ_BASE = (env) => (env.CJ_API_BASE || "https://developers.cjdropshipping.com/api2.0/v1").replace(/\/$/, "");
+var dropshipAllowed = (env, u) => !!(u && u.username) && String(env.DROPSHIP_USERS || "").toLowerCase().split(/[\s,]+/).filter(Boolean).includes(String(u.username).toLowerCase());
+var DS_COUNTRIES = { US: "United States", GB: "United Kingdom", CA: "Canada", AU: "Australia", NZ: "New Zealand", IE: "Ireland", DE: "Germany", FR: "France", IT: "Italy", ES: "Spain", NL: "Netherlands", BE: "Belgium", SE: "Sweden", DK: "Denmark", NO: "Norway", CH: "Switzerland", AT: "Austria", PL: "Poland", AE: "United Arab Emirates", SA: "Saudi Arabia", SG: "Singapore", MY: "Malaysia", PH: "Philippines", TH: "Thailand", JP: "Japan", IN: "India", LK: "Sri Lanka", ZA: "South Africa", MX: "Mexico", BR: "Brazil" };
+var DS_FEE_KEEP = 0.81;  // what the seller keeps after GalaxyVy's 19%
+async function requireDropship(env, request) {
+  const u = await requireUser(env, request);
+  if (!dropshipAllowed(env, u)) throw forbidden("Dropshipping is not available for this account.");
+  return u;
+}
+async function cjToken(env, fresh = false) {
+  if (!env.CJ_API_KEY) throw new HttpError(503, "CJdropshipping isn't connected yet. Add your CJ API key in Cloudflare as the secret CJ_API_KEY.", "cj_off");
+  if (!fresh) {
+    const r = await env.DB.prepare("SELECT value FROM settings WHERE key = 'cj_token'").first();
+    if (r?.value) { const [tok, exp] = r.value.split("|"); if (tok && +exp > Date.now()) return tok; }
+  }
+  const res = await fetch(CJ_BASE(env) + "/authentication/getAccessToken", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apiKey: env.CJ_API_KEY }) });
+  const j = await res.json().catch(() => ({}));
+  const tok = j?.data?.accessToken;
+  if (!res.ok || !tok) throw new HttpError(502, "Couldn't sign in to CJdropshipping: " + String(j?.message || res.status).slice(0, 160), "cj_auth");
+  const exp = Date.parse(j.data.accessTokenExpiryDate || "") || Date.now() + 10 * 864e5;
+  const keep = Math.min(exp - 864e5, Date.now() + 14 * 864e5);
+  await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('cj_token', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(`${tok}|${keep}`).run();
+  return tok;
+}
+async function cj(env, path, { method = "GET", body, query } = {}, retry = true) {
+  const tok = await cjToken(env);
+  const url = new URL(CJ_BASE(env) + path);
+  if (query) for (const [k, v] of Object.entries(query)) if (v != null && v !== "") url.searchParams.set(k, String(v));
+  let res, j = {};
+  try {
+    res = await fetch(url.toString(), { method, headers: { "CJ-Access-Token": tok, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : void 0 });
+    j = await res.json().catch(() => ({}));
+  } catch (e) { return { ok: false, message: "CJ could not be reached: " + String(e?.message || e).slice(0, 100) }; }
+  if (retry && (res.status === 401 || [1600001, 1600003].includes(j?.code))) { await cjToken(env, true); return cj(env, path, { method, body, query }, false); }
+  return { ok: res.ok && (j.result === true || j.code === 200), code: j.code, message: j.message || `HTTP ${res.status}`, data: j.data };
+}
+function cjRef(raw) {
+  const s = String(raw || "").trim();
+  const m = /-p-([0-9A-Za-z-]{8,64})\.html/i.exec(s);
+  if (m) return { pid: m[1] };
+  const q = /[?&](?:pid|id)=([0-9A-Za-z-]{8,64})/i.exec(s);
+  if (q) return { pid: q[1] };
+  if (/^CJ[A-Z0-9]{4,30}$/i.test(s)) return { productSku: s.toUpperCase() };
+  if (/^[0-9A-Za-z-]{8,64}$/.test(s)) return { pid: s };
+  throw bad("Paste a CJdropshipping product link, product ID, or SKU (starts with CJ).");
+}
+var stripHtml = (h) => String(h || "").replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<br\s*\/?>|<\/p>|<\/li>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
+async function cjProduct(env, ref) {
+  const r = await cj(env, "/product/query", { query: ref });
+  if (!r.ok || !r.data) throw bad("CJ couldn't find that product: " + String(r.message || "").slice(0, 120), "cj_not_found");
+  return r.data;
+}
+function cjVariantStock(v) {
+  const inv = v.inventories || v.variantInventory || [];
+  let total = 0, known = false;
+  for (const x of inv) for (const y of (x.inventory || [x])) if (y && y.totalInventory != null) { total += +y.totalInventory || 0; known = true; }
+  return known ? total : null;
+}
+async function cjFreight(env, vid, from, country) {
+  const r = await cj(env, "/logistic/freightCalculate", { method: "POST", body: { startCountryCode: from, endCountryCode: country, products: [{ quantity: 1, vid }] } });
+  if (!r.ok || !Array.isArray(r.data)) return [];
+  return r.data.map((o) => ({ name: o.logisticName, days: o.logisticAging, price: +(o.totalPostageFee ?? o.logisticPrice) || 0 })).filter((o) => o.name);
+}
+// Look up a CJ product: name, photos, variants with cost and stock
+async function dropshipLookup(env, request) {
+  await requireDropship(env, request);
+  const b = await readJson(request);
+  const p = await cjProduct(env, cjRef(b.ref));
+  return json({
+    pid: p.pid, name: p.productNameEn, image: p.bigImage || (p.productImageSet || [])[0] || null, images: (p.productImageSet || []).slice(0, 6),
+    description: stripHtml(p.description).slice(0, 500),
+    variants: (p.variants || []).map((v) => ({ vid: v.vid, name: v.variantNameEn || v.variantKey || v.variantSku, key: v.variantKey, cost: +v.variantSellPrice || 0, image: v.variantImage || null, stock: cjVariantStock(v) })),
+    countries: DS_COUNTRIES
+  });
+}
+function cleanDsCountries(list) {
+  const out = [...new Set((Array.isArray(list) ? list : []).map((c) => String(c).toUpperCase()).filter((c) => DS_COUNTRIES[c]))];
+  if (!out.length) throw bad("Choose at least one country to ship to.");
+  if (out.length > 15) throw bad("Choose up to 15 countries.");
+  return out;
+}
+// Shipping methods that work for every chosen country, with the highest price and the delivery time range
+async function dropshipQuote(env, request) {
+  await requireDropship(env, request);
+  const b = await readJson(request);
+  const vid = String(b.vid || "").slice(0, 64), from = /^[A-Z]{2}$/.test(String(b.from || "")) ? b.from : "CN";
+  if (!vid) throw bad("Choose a variant first.");
+  const countries = cleanDsCountries(b.countries);
+  const per = await Promise.all(countries.map((c) => cjFreight(env, vid, from, c)));
+  const byName = {};
+  per.forEach((opts, i) => opts.forEach((o) => { (byName[o.name] ||= []).push({ ...o, country: countries[i] }); }));
+  const methods = Object.entries(byName).filter(([, v]) => v.length === countries.length).map(([name, v]) => {
+    const nums = v.flatMap((x) => String(x.days || "").split(/[^0-9]+/).filter(Boolean).map(Number));
+    return { name, price: Math.max(...v.map((x) => x.price)), days: nums.length ? `${Math.min(...nums)}–${Math.max(...nums)}` : "" };
+  }).sort((a, b2) => a.price - b2.price);
+  return json({ methods, missing: countries.filter((c, i) => !per[i].length) });
+}
+// Copy the supplier's main photo into our storage so the pay link has its own picture
+async function importImage(env, userId, src) {
+  if (!src || !env.MEDIA) return null;
+  let u; try { u = new URL(src); } catch { return null; }
+  if (u.protocol !== "https:") return null;
+  try {
+    const res = await fetch(u.toString(), { redirect: "follow" });
+    if (!res.ok) return null;
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (buf.length < 100 || buf.length > 3 * 1024 * 1024) return null;
+    const type = buf[0] === 255 && buf[1] === 216 ? "jpg" : buf[0] === 137 && buf[1] === 80 ? "png" : buf[8] === 87 && buf[9] === 69 ? "webp" : null;
+    if (!type) return null;
+    const key = `p/${newId()}.${type}`;
+    await env.MEDIA.put(key, buf, { httpMetadata: { contentType: type === "jpg" ? "image/jpeg" : "image/" + type } });
+    await env.DB.prepare("INSERT INTO media (key, user_id, kind, bytes) VALUES (?,?,?,?)").bind(key, userId, "post", buf.length).run();
+    return key;
+  } catch { return null; }
+}
+// Create the pay link. Costs are checked again on the server; the price must leave a profit after GalaxyVy's fee.
+async function dropshipCreate(env, request) {
+  const u = await requireDropship(env, request);
+  const b = await readJson(request);
+  const p = await cjProduct(env, cjRef(b.pid));
+  const v = (p.variants || []).find((x) => x.vid === b.vid);
+  if (!v) throw bad("That variant is no longer available at CJ.");
+  const from = /^[A-Z]{2}$/.test(String(b.from || "")) ? b.from : "CN";
+  const countries = cleanDsCountries(b.countries);
+  const logistic = String(b.logistic || "").slice(0, 50);
+  const quotes = await Promise.all(countries.map((c) => cjFreight(env, v.vid, from, c)));
+  const picks = quotes.map((q) => q.find((o) => o.name === logistic));
+  if (!logistic || picks.some((x) => !x)) throw bad("That shipping method doesn't reach every chosen country. Get shipping again.");
+  const cost = Math.round(((+v.variantSellPrice || 0) + Math.max(...picks.map((x) => x.price))) * 100) / 100;
+  const price = Math.round(Number(b.price) * 100) / 100;
+  if (!(price > 0)) throw bad("Enter your selling price.");
+  if (price * DS_FEE_KEEP - cost < 0.5) throw bad(`At $${price.toFixed(2)} you'd keep $${(price * DS_FEE_KEEP).toFixed(2)} after GalaxyVy's fee, but CJ costs $${cost.toFixed(2)}. Raise the price.`, "no_profit");
+  const nums = picks.flatMap((x) => String(x.days || "").split(/[^0-9]+/).filter(Boolean).map(Number));
+  const days = nums.length ? `${Math.min(...nums)}–${Math.max(...nums)}` : "";
+  const image_key = await importImage(env, u.id, v.variantImage || p.bigImage || (p.productImageSet || [])[0]);
+  const name = String(b.name || p.productNameEn || "Product").replace(/\s+/g, " ").trim().slice(0, 100);
+  const desc = String(b.description ?? stripHtml(p.description)).slice(0, 500);
+  const item = await createItemFor(env, u.id, {
+    type: "col", name, description: desc, amount: price, currency: "USD", ship_required: true, image_key,
+    note: `Delivery: ${days ? days + " days" : "see tracking"} after dispatch. Ships to: ${countries.map((c) => DS_COUNTRIES[c]).join(", ")}.`
+  }, "web");
+  await env.DB.prepare(
+    `UPDATE items SET dropship_vid = ?, dropship_pid = ?, dropship_logistic = ?, dropship_from = ?, dropship_countries = ?, dropship_days = ?, dropship_cost_usd = ?, dropship_checked_at = ? WHERE id = ?`
+  ).bind(v.vid, p.pid, logistic, from, JSON.stringify(countries), days, cost, nowIso(), item.id).run();
+  await audit(env, u.id, "dropship_item_created", item.id, { pid: p.pid, vid: v.vid, cost, price });
+  return json({ ok: true, item: itemView(await env.DB.prepare("SELECT * FROM items WHERE id = ?").bind(item.id).first()) }, 201);
+}
+async function dropshipOrders(env, request) {
+  const u = await requireDropship(env, request);
+  const { results } = await env.DB.prepare(
+    `SELECT d.*, t.description, t.payer_name, t.gross_minor, t.currency, t.created_at AS paid_at, t.status AS txn_status FROM dropship_orders d
+     JOIN transactions t ON t.id = d.txn_id WHERE d.owner_id = ? ORDER BY d.created_at DESC LIMIT 100`
+  ).bind(u.id).all();
+  const items = (await env.DB.prepare("SELECT id, name, amount_minor, currency, dropship_cost_usd, dropship_days, dropship_countries, stock, hidden, dropship_checked_at FROM items WHERE user_id = ? AND dropship_vid IS NOT NULL AND deleted_at IS NULL ORDER BY created_at DESC").bind(u.id).all()).results;
+  return json({
+    connected: !!env.CJ_API_KEY, auto_pay: env.DROPSHIP_AUTO_PAY !== "0", daily_cap: +(env.DROPSHIP_DAILY_CAP_USD || 200),
+    orders: results.map((d) => ({ id: d.id, status: d.status, cj_order_id: d.cj_order_id, cj_status: d.cj_status, cost: d.cost_usd, tracking: d.tracking, carrier: d.carrier, error: d.error, attempts: d.attempts, description: d.description, buyer: d.payer_name, amount: toMajor(d.gross_minor, d.currency), currency: d.currency, created_at: d.created_at, txn_status: d.txn_status })),
+    items: items.map((i) => ({ id: i.id, name: i.name, price: toMajor(i.amount_minor, i.currency), cost: i.dropship_cost_usd, days: i.dropship_days, countries: JSON.parse(i.dropship_countries || "[]"), sold_out: i.stock != null && i.stock <= 0, hidden: !!i.hidden, checked_at: i.dropship_checked_at }))
+  });
+}
+async function dropshipRetry(env, request, id, ctx) {
+  const u = await requireDropship(env, request);
+  const r = await env.DB.prepare("UPDATE dropship_orders SET status = 'pending', attempts = 0, error = NULL, next_try_at = NULL, updated_at = ? WHERE id = ? AND owner_id = ? AND status IN ('failed','held','unpaid')")
+    .bind(nowIso(), String(id).slice(0, 64), u.id).run();
+  if (!r.meta.changes) throw bad("This order can't be retried.");
+  ctx.waitUntil(dropshipRun(env));
+  return json({ ok: true });
+}
+// Every few minutes (and right after a sale): send new orders to CJ, then pick up tracking numbers
+async function dropshipRun(env) {
+  if (!env.CJ_API_KEY) return;
+  const now = nowIso();
+  const pending = (await env.DB.prepare(
+    `SELECT d.*, t.ship_json, t.status AS txn_status, t.payer_email, t.description AS txn_desc, i.dropship_vid, i.dropship_logistic, i.dropship_from, i.dropship_cost_usd
+     FROM dropship_orders d JOIN transactions t ON t.id = d.txn_id JOIN items i ON i.id = d.item_id
+     WHERE d.status = 'pending' AND (d.next_try_at IS NULL OR d.next_try_at <= ?) ORDER BY d.created_at LIMIT 5`
+  ).bind(now).all()).results;
+  const cap = +(env.DROPSHIP_DAILY_CAP_USD || 200);
+  for (const d of pending) {
+    if (d.txn_status !== "succeeded") { await env.DB.prepare("UPDATE dropship_orders SET status = 'skipped', error = 'Payment was refunded or disputed', updated_at = ? WHERE id = ?").bind(now, d.id).run(); continue; }
+    const spent = await env.DB.prepare("SELECT COALESCE(SUM(cost_usd),0) AS s FROM dropship_orders WHERE cost_usd IS NOT NULL AND status IN ('placed','shipped','unpaid') AND created_at >= ?").bind(now.slice(0, 10)).first();
+    if (spent.s + (d.dropship_cost_usd || 0) > cap) {
+      await env.DB.prepare("UPDATE dropship_orders SET status = 'held', error = ?, updated_at = ? WHERE id = ?").bind(`Daily CJ spending limit of $${cap} reached`, now, d.id).run();
+      await alert(env, "Dropship order held: daily limit reached", [`Order for: ${d.txn_desc}`, `Today's CJ spending would pass $${cap}.`, "Open Dropship in your dashboard and press Retry to send it anyway."]);
+      continue;
+    }
+    const s = d.ship_json ? JSON.parse(d.ship_json) : {};
+    const autoPay = env.DROPSHIP_AUTO_PAY !== "0";
+    const r = await cj(env, "/shopping/order/createOrderV2", { method: "POST", body: {
+      orderNumber: `GV-${d.txn_id}`.slice(0, 50), shippingCountryCode: s.country_code, shippingCountry: s.country, shippingProvince: s.region || s.city, shippingCity: s.city,
+      shippingAddress: s.line1, shippingAddress2: s.line2 || void 0, shippingZip: s.postal || void 0, shippingPhone: s.phone, shippingCustomerName: s.name,
+      logisticName: d.dropship_logistic, fromCountryCode: d.dropship_from || "CN", payType: autoPay ? 2 : 3, platform: "Api",
+      remark: "GalaxyVy order", products: [{ vid: d.dropship_vid, quantity: 1 }]
+    } });
+    if (r.ok && r.data && (r.data.orderId || r.data.orderNumber)) {
+      const st = String(r.data.orderStatus || "");
+      const unpaid = autoPay ? ["UNPAID", "CREATED", "IN_CART"].includes(st) : true;
+      const cost = +(r.data.actualPayment ?? r.data.orderAmount) || d.dropship_cost_usd || null;
+      await env.DB.prepare("UPDATE dropship_orders SET status = ?, cj_order_id = ?, cj_status = ?, cost_usd = ?, error = NULL, attempts = attempts + 1, updated_at = ? WHERE id = ?")
+        .bind(unpaid ? "unpaid" : "placed", String(r.data.orderId || r.data.orderNumber), st || null, cost, now, d.id).run();
+      if (unpaid) await alert(env, "Dropship order needs payment at CJ", [`Order for: ${d.txn_desc}`, `CJ order: ${r.data.orderId || r.data.orderNumber}`, autoPay ? "Your CJ wallet may be too low. Top it up and pay the order in CJ." : "Auto-pay is off: pay this order in your CJ account."]);
+    } else {
+      const attempts = (d.attempts || 0) + 1, failed = attempts >= 3;
+      await env.DB.prepare("UPDATE dropship_orders SET status = ?, error = ?, attempts = ?, next_try_at = ?, updated_at = ? WHERE id = ?")
+        .bind(failed ? "failed" : "pending", String(r.message || "CJ refused the order").slice(0, 300), attempts, new Date(Date.now() + 15 * 6e4).toISOString(), now, d.id).run();
+      if (failed) await alert(env, "Dropship order FAILED at CJ", [`Order for: ${d.txn_desc}`, `Reason: ${r.message || "unknown"}`, "Fix it in CJ and press Retry in Dropship, or refund the buyer from Transactions."]);
+    }
+  }
+  // Tracking: check each open order at most once an hour
+  const open = (await env.DB.prepare(
+    `SELECT d.*, t.payer_email, t.description AS txn_desc, t.ship_json, t.owner_id AS owner FROM dropship_orders d JOIN transactions t ON t.id = d.txn_id
+     WHERE d.status IN ('placed','unpaid') AND d.cj_order_id IS NOT NULL AND (d.checked_at IS NULL OR d.checked_at <= ?) LIMIT 20`
+  ).bind(new Date(Date.now() - 36e5).toISOString()).all()).results;
+  for (const d of open) {
+    const r = await cj(env, "/shopping/order/getOrderDetail", { query: { orderId: d.cj_order_id } });
+    if (!r.ok || !r.data) { await env.DB.prepare("UPDATE dropship_orders SET checked_at = ? WHERE id = ?").bind(now, d.id).run(); continue; }
+    const st = String(r.data.orderStatus || ""), track = r.data.trackNumber ? String(r.data.trackNumber).slice(0, 100) : null, carrier = r.data.logisticName ? String(r.data.logisticName).slice(0, 60) : null;
+    if (track) {
+      await env.DB.batch([
+        env.DB.prepare("UPDATE dropship_orders SET status = 'shipped', cj_status = ?, tracking = ?, carrier = ?, checked_at = ?, updated_at = ? WHERE id = ?").bind(st, track, carrier, now, now, d.id),
+        env.DB.prepare("UPDATE transactions SET ship_status = 'shipped', ship_carrier = ?, ship_tracking = ?, shipped_at = COALESCE(shipped_at, ?) WHERE id = ? AND ship_status IS NOT NULL").bind(carrier, track, now, d.txn_id)
+      ]);
+      const owner = await env.DB.prepare("SELECT business_name, full_name FROM users WHERE id = ?").bind(d.owner).first();
+      if (d.payer_email) await shippedEmail(env, { to: d.payer_email, business: owner?.business_name || owner?.full_name || "The seller", description: d.txn_desc, carrier, tracking: track, trackingLink: null, shipping: d.ship_json ? JSON.parse(d.ship_json) : null });
+    } else if (st === "CANCELLED") {
+      await env.DB.prepare("UPDATE dropship_orders SET status = 'failed', cj_status = ?, error = 'Cancelled at CJ', checked_at = ?, updated_at = ? WHERE id = ?").bind(st, now, now, d.id).run();
+      await alert(env, "Dropship order cancelled at CJ", [`Order for: ${d.txn_desc}`, `CJ order: ${d.cj_order_id}`, "Refund the buyer from Transactions, or place it again."]);
+    } else {
+      const paid = ["PENDING", "PROCESSING", "UNSHIPPED", "SHIPPED", "DELIVERED"].includes(st);
+      await env.DB.prepare("UPDATE dropship_orders SET status = ?, cj_status = ?, checked_at = ?, updated_at = ? WHERE id = ?").bind(paid ? "placed" : d.status, st || d.cj_status, now, now, d.id).run();
+    }
+  }
+}
+// Once a day: is each product still in stock, and does the price still leave a profit?
+async function dropshipDaily(env) {
+  if (!env.CJ_API_KEY) return;
+  const today = new Date().toISOString().slice(0, 10);
+  const last = await env.DB.prepare("SELECT value FROM settings WHERE key = 'dropship_check_day'").first();
+  if (last?.value === today) return;
+  await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('dropship_check_day', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(today).run();
+  const items = (await env.DB.prepare("SELECT * FROM items WHERE dropship_vid IS NOT NULL AND deleted_at IS NULL LIMIT 100").all()).results;
+  const notes = [];
+  for (const i of items) {
+    let p; try { p = await cjProduct(env, { pid: i.dropship_pid }); } catch { notes.push(`${i.name}: not found at CJ any more — marked sold out`); await env.DB.prepare("UPDATE items SET stock = 0 WHERE id = ?").bind(i.id).run(); continue; }
+    const v = (p.variants || []).find((x) => x.vid === i.dropship_vid);
+    if (!v) { notes.push(`${i.name}: variant removed at CJ — marked sold out`); await env.DB.prepare("UPDATE items SET stock = 0 WHERE id = ?").bind(i.id).run(); continue; }
+    const stock = cjVariantStock(v);
+    const countries = JSON.parse(i.dropship_countries || "[]");
+    const quotes = await Promise.all(countries.map((c) => cjFreight(env, i.dropship_vid, i.dropship_from || "CN", c)));
+    const ship = quotes.map((q) => q.find((o) => o.name === i.dropship_logistic));
+    const cost = ship.some((x) => !x) ? null : Math.round(((+v.variantSellPrice || 0) + Math.max(...ship.map((x) => x.price))) * 100) / 100;
+    const priceUsd = i.amount_minor / 100;
+    const stmts = [env.DB.prepare("UPDATE items SET dropship_checked_at = ?, dropship_cost_usd = COALESCE(?, dropship_cost_usd) WHERE id = ?").bind(nowIso(), cost, i.id)];
+    let why = null;
+    if (stock === 0) why = "out of stock at CJ";
+    else if (cost == null) why = "the shipping method no longer reaches every country";
+    else if (priceUsd * DS_FEE_KEEP - cost < 0.5) why = `CJ cost is now $${cost}, no profit at $${priceUsd}. Raise the price`;
+    if (why && i.stock !== 0) { stmts.push(env.DB.prepare("UPDATE items SET stock = 0 WHERE id = ?").bind(i.id)); notes.push(`${i.name}: ${why} — marked sold out`); }
+    else if (!why && i.stock === 0) { stmts.push(env.DB.prepare("UPDATE items SET stock = NULL WHERE id = ?").bind(i.id)); notes.push(`${i.name}: available again at CJ — back on sale`); }
+    await env.DB.batch(stmts);
+  }
+  if (notes.length) await alert(env, "Dropship daily check", notes);
 }
 // Links in posts and comments: only YouTube and Google Drive. WhatsApp and every other link are refused,
 // so posts can't be used to move buyers off GalaxyVy or to spread spam.
@@ -3634,6 +3915,7 @@ async function route(request, env, ctx) {
   if ((m === "GET" || m === "HEAD") && p.startsWith("/api/posts/preview/")) return previewPhoto(env, request, p.slice("/api/posts/preview/".length));
   if ((m === "GET" || m === "HEAD") && p.startsWith("/api/download/")) return download(env, request, p.slice("/api/download/".length));
   if (m !== "GET" && m !== "HEAD") checkCsrf(request, env);
+  if (m === "POST" && /^\/api\/dropship\/orders\/[A-Za-z0-9-]{1,64}\/retry$/.test(p)) return dropshipRetry(env, request, p.split("/")[4], ctx);
   switch (`${m} ${p}`) {
     case "GET /api/config":
       return publicConfig(env);
@@ -3643,6 +3925,14 @@ async function route(request, env, ctx) {
       return salesStats(env, request);
     case "GET /api/me/orders":
       return myOrders(env, request);
+    case "POST /api/dropship/lookup":
+      return dropshipLookup(env, request);
+    case "POST /api/dropship/quote":
+      return dropshipQuote(env, request);
+    case "POST /api/dropship/items":
+      return dropshipCreate(env, request);
+    case "GET /api/dropship":
+      return dropshipOrders(env, request);
     case "GET /api/me":
       return me(env, request);
     case "PATCH /api/me":
@@ -3844,6 +4134,8 @@ var _sched = {
       await job("auto-payouts", () => autoPayouts(env, ctx));
       await job("digest", () => dailyDigest(env));
       await job("media-cleanup", () => mediaCleanup(env));
+      await job("dropship", () => dropshipRun(env));
+      await job("dropship-daily", () => dropshipDaily(env));
       await job("subscriptions", () => cleanupPending(env));
       await job("cleanup", async () => {
         const now = Date.now();

@@ -294,6 +294,18 @@ tbody tr:hover td{background:var(--bg);}
 .mnb{display:flex;flex-direction:column;align-items:center;gap:2px;padding:.32rem .35rem;border:none;background:none;font-size:.56rem;font-weight:600;color:var(--ink3);cursor:pointer;min-width:45px;transition:color .14s;}
 .mnb.active{color:var(--acc);}
 .mnic{font-size:1.1rem;}
+.co-ship select{width:100%;padding:.7rem .75rem;border:1px solid var(--bord);border-radius:10px;background:var(--surf,#fff);color:var(--ink1);font:inherit;font-size:.9rem;}
+.ds-row{display:flex;gap:.5rem;}.ds-row input{flex:1;min-width:0;}.ds-row .bxs{flex:0 0 auto;width:auto;padding-left:1.1rem;padding-right:1.1rem;}
+.ds-prod{display:flex;gap:.8rem;align-items:center;margin:.9rem 0;}.ds-prod img{width:72px;height:72px;object-fit:cover;border-radius:10px;background:var(--al);flex-shrink:0;}
+.ds-cc{display:flex;flex-wrap:wrap;gap:.35rem;}.ds-cc label{display:inline-flex;align-items:center;gap:.3rem;font-size:.78rem;font-weight:600;border:1px solid var(--bord);border-radius:999px;padding:.3rem .6rem;cursor:pointer;text-transform:none;letter-spacing:0;color:var(--ink1);margin:0;}
+.ds-cc input{-webkit-appearance:checkbox;appearance:auto;width:14px;height:14px;margin:0;padding:0;accent-color:var(--acc);}
+#p-ds select{width:100%;padding:.7rem .75rem;border:1px solid var(--bord);border-radius:10px;background:var(--surf,#fff);color:var(--ink1);font:inherit;font-size:.88rem;}
+.ds-calc{font-size:.8rem;margin-top:.4rem;color:var(--ink2);line-height:1.5;}.ds-calc .bad{color:#b42318;font-weight:700;}.ds-calc .good{color:#067647;font-weight:700;}
+.ds-status{font-size:.82rem;border-radius:10px;padding:.7rem .85rem;margin:.6rem 0 1rem;background:var(--al);color:var(--ink1);line-height:1.45;}
+.ds-list{display:grid;gap:.5rem;max-width:760px;}.ds-o{border:1px solid var(--bord);border-radius:12px;padding:.7rem .85rem;font-size:.82rem;line-height:1.45;background:var(--surf,#fff);}
+.ds-o b{font-size:.86rem;}.ds-o .tag{display:inline-block;font-size:.7rem;font-weight:700;border-radius:999px;padding:.1rem .5rem;margin-left:.35rem;background:var(--al);}
+.ds-o .tag.failed,.ds-o .tag.held,.ds-o .tag.unpaid{background:#fee4e2;color:#b42318;}.ds-o .tag.shipped{background:#dcfae6;color:#067647;}
+.co-ship-note{font-size:.78rem;color:var(--ink3);margin:.35rem 0 0;}
 .fin-menu{display:none;position:fixed;right:.6rem;bottom:calc(4.1rem + env(safe-area-inset-bottom));z-index:450;background:var(--surf,#fff);border:1px solid var(--bord);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:.35rem;min-width:190px;}
 .fin-menu.open{display:block;}
 .fin-menu button{display:flex;align-items:center;gap:.6rem;width:100%;padding:.7rem .8rem;border:none;background:none;border-radius:10px;font-size:.88rem;font-weight:600;color:var(--ink1);cursor:pointer;text-align:left;}
@@ -1474,6 +1486,7 @@ async function renderUserDash() {
     <button class="sbb" onclick="spU('p-lnks',this)"><span class="si">🔒</span>Private links</button>
     <button class="sbb" onclick="spU('p-posts',this)"><span class="si">📸</span>Posts</button>
     <button class="sbb" onclick="spU('p-codes',this)"><span class="si">🏷️</span>Discount codes</button>
+    ${currentUser && currentUser.dropship ? `<button class="sbb" onclick="spU('p-ds',this)"><span class="si">🚚</span>Dropship</button>` : ''}
     <div class="sb-lbl">Create</div>
     <button class="sbb" onclick="spU('p-nl',this)"><span class="si">➕</span>New Pay Link</button>
     <div class="sb-lbl">Finance</div>
@@ -1571,6 +1584,32 @@ async function renderUserDash() {
     </div>
     <!-- PAY LINKS -->
     <div class="panel" id="p-lnks">${listBar('p-lnks')}<div class="pt">Private links</div><div class="ps">Only people you send the link to can see these</div><div class="cg" id="lnks-g"><div class="empty"><div class="empty-ic">🔗</div><p>Loading…</p></div></div></div>
+    ${currentUser && currentUser.dropship ? `<!-- DROPSHIP -->
+    <div class="panel" id="p-ds">
+      <div class="pt">Dropship</div><div class="ps">Add a CJdropshipping product as a pay link. When someone buys, the order is placed at CJ for you and the tracking number is emailed to the buyer.</div>
+      <div id="ds-status" class="ds-status"></div>
+      <div class="fs" style="max-width:560px">
+        <h3>Add a product</h3>
+        <div class="fg"><label>CJ product link, ID or SKU</label><div class="ds-row"><input type="text" id="ds-ref" placeholder="https://cjdropshipping.com/product/…-p-….html" maxlength="400"><button type="button" class="bxs" id="ds-look" onclick="dsLookup()">Find</button></div></div>
+        <div id="ds-step2" hidden>
+          <div class="ds-prod"><img id="ds-img" alt=""><div><b id="ds-pname"></b><div class="photo-hint" id="ds-pinfo"></div></div></div>
+          <div class="fg"><label>Option (colour / size)</label><select id="ds-var" onchange="dsVarChanged()"></select></div>
+          <div class="fg"><label>Ship to</label><div class="ds-cc" id="ds-cc"></div></div>
+          <button type="button" class="bxs" id="ds-qbtn" onclick="dsQuote()">Get shipping prices</button>
+          <div id="ds-step3" hidden>
+            <div class="fg mt2"><label>Shipping method</label><select id="ds-ship" onchange="dsCalc()"></select><div class="photo-hint" id="ds-miss"></div></div>
+            <div class="fg"><label>Name buyers see</label><input type="text" id="ds-name" maxlength="100"></div>
+            <div class="fg"><label>Description</label><textarea id="ds-desc" maxlength="500"></textarea></div>
+            <div class="fg"><label>Your price (USD, delivery included)</label><input type="number" id="ds-price" min="1" step="0.01" oninput="dsCalc()"><div class="ds-calc" id="ds-calc"></div></div>
+            <button class="ba" id="ds-create" onclick="dsCreate()">Create pay link</button>
+          </div>
+        </div>
+      </div>
+      <div class="mt2 sh2"><h3>Orders</h3></div>
+      <div id="ds-orders" class="ds-list"><div class="em">Loading…</div></div>
+      <div class="mt2 sh2"><h3>Dropship products</h3></div>
+      <div id="ds-items" class="ds-list"></div>
+    </div>` : ''}
     <!-- POSTS -->
     <div class="panel" id="p-posts">
       ${newBar('p-posts')}
@@ -1886,7 +1925,8 @@ async function renderUserDash() {
       '<button data-p="p-txn"><span class="fmi">💰</span>Transactions</button>' +
       '<button data-p="p-wd"><span class="fmi">🏦</span>Withdraw</button>' +
       '<button data-p="p-ref"><span class="fmi">👥</span>Referrals</button>' +
-      '<button data-p="p-orders"><span class="fmi">🛍️</span>My orders</button>';
+      '<button data-p="p-orders"><span class="fmi">🛍️</span>My orders</button>' +
+      '<button data-p="p-ds" id="fm-ds" hidden><span class="fmi">🚚</span>Dropship</button>';
     fm.onclick = function(e) {
       const b = e.target.closest('button[data-p]'); if (!b) return;
       spMU(b.dataset.p, 'mn-fin');
@@ -1896,6 +1936,7 @@ async function renderUserDash() {
     document.body.appendChild(fm);
     document.addEventListener('click', function(e) { if (!e.target.closest('#fin-menu') && !e.target.closest('#mn-fin')) closeFinMenu(); });
   }
+  if (g('fm-ds')) g('fm-ds').hidden = !(currentUser && currentUser.dropship);
 
   await loadUserData();
 }
@@ -3729,7 +3770,8 @@ async function initCheckout(type, id) {
             <input type="text" id="co-s-line1" placeholder="Street address" autocomplete="address-line1" maxlength="200">
             <input type="text" id="co-s-line2" placeholder="Apartment, suite, etc. (optional)" autocomplete="address-line2" maxlength="200">
             <div class="co-ship-2"><input type="text" id="co-s-city" placeholder="City" autocomplete="address-level2" maxlength="100"><input type="text" id="co-s-postal" placeholder="Postal code" autocomplete="postal-code" maxlength="30"></div>
-            <div class="co-ship-2"><input type="text" id="co-s-region" placeholder="State / Province (optional)" autocomplete="address-level1" maxlength="100"><input type="text" id="co-s-country" placeholder="Country" autocomplete="country-name" maxlength="80"></div>
+            <div class="co-ship-2"><input type="text" id="co-s-region" placeholder="State / Province${item.dropship ? '' : ' (optional)'}" autocomplete="address-level1" maxlength="100">${item.dropship ? `<select id="co-s-country" autocomplete="country" aria-label="Country"><option value="">Country</option>${item.dropship.countries.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('')}</select>` : '<input type="text" id="co-s-country" placeholder="Country" autocomplete="country-name" maxlength="80">'}</div>
+            ${item.dropship && item.dropship.days ? `<p class="co-ship-note">🚚 Delivery in about ${esc(item.dropship.days)} days. Tracking is emailed when it ships.</p>` : ''}
           </div>` : ''}
           ${isSub ? '' : `<textarea id="co-note" maxlength="300" placeholder="Message to ${esc(business)} (optional) — e.g. order number, size, delivery details"></textarea>`}
         </div>
@@ -3806,7 +3848,14 @@ function coPayer(emailRequired) {
   if (coCtx && coCtx.item.ship_required) {
     const v = id => (gi('co-s-' + id) || '').trim();
     const shipping = { name, phone: v('phone'), line1: v('line1'), line2: v('line2'), city: v('city'), region: v('region'), postal: v('postal'), country: v('country') };
-    for (const [k, label] of [['phone', 'phone number'], ['line1', 'street address'], ['city', 'city'], ['country', 'country']]) {
+    const need = [['phone', 'phone number'], ['line1', 'street address'], ['city', 'city'], ['country', 'country']];
+    if (coCtx.item.dropship) {
+      need.push(['region', 'state / province'], ['postal', 'postal code']);
+      const sel = g('co-s-country');
+      shipping.country_code = shipping.country;
+      shipping.country = sel && sel.selectedIndex > 0 ? sel.options[sel.selectedIndex].text : '';
+    }
+    for (const [k, label] of need) {
       if (!shipping[k]) { toast('Enter your ' + label + ' for delivery', 'er'); g('co-s-' + k)?.focus(); return null; }
     }
     out.shipping = shipping;
@@ -4386,6 +4435,89 @@ function dashHome() {
   g('fin-menu')?.querySelectorAll('button').forEach(x => x.classList.remove('on'));
   window.scrollTo(0, 0);
 }
+// ---------- Dropship (CJdropshipping) ----------
+let _ds = null;
+const DS_DEFAULT_CC = ['US', 'GB', 'CA', 'AU'];
+const DS_TAG = { pending: 'Sending to CJ', placed: 'Ordered at CJ', unpaid: 'Needs payment at CJ', shipped: 'Shipped', failed: 'Failed', held: 'On hold', skipped: 'Skipped (refunded)' };
+async function loadDropship() {
+  const st = g('ds-status');
+  try {
+    const d = await api('GET', '/api/dropship');
+    st.innerHTML = d.connected
+      ? `✅ CJdropshipping connected. Orders are ${d.auto_pay ? 'paid automatically from your CJ wallet' : 'created at CJ for you to pay'} — keep your CJ wallet topped up. Daily limit: $${d.daily_cap}.`
+      : '⚠️ Not connected yet. Add your CJ API key in Cloudflare as the secret <b>CJ_API_KEY</b>.';
+    g('ds-orders').innerHTML = d.orders.length ? d.orders.map(o => `<div class="ds-o"><b>${esc(o.description || '')}</b><span class="tag ${esc(o.status)}">${esc(DS_TAG[o.status] || o.status)}</span><br>
+      ${esc(o.buyer || '')} · ${esc(o.currency)} ${esc(String(o.amount))}${o.cost != null ? ` · CJ cost $${Number(o.cost).toFixed(2)}` : ''} · ${new Date(o.created_at).toLocaleDateString()}
+      ${o.cj_order_id ? `<br>CJ order: ${esc(o.cj_order_id)}${o.cj_status ? ' (' + esc(o.cj_status) + ')' : ''}` : ''}
+      ${o.tracking ? `<br>Tracking: ${esc(o.carrier || '')} ${esc(o.tracking)}` : ''}
+      ${o.error ? `<br><span style="color:#b42318">${esc(o.error)}</span>` : ''}
+      ${['failed', 'held', 'unpaid'].includes(o.status) ? `<br><button class="bxs" style="margin-top:.4rem" onclick="dsRetry('${esc(o.id)}', this)">Retry</button>` : ''}</div>`).join('')
+      : '<div class="em">No dropship orders yet.</div>';
+    g('ds-items').innerHTML = d.items.length ? d.items.map(i => `<div class="ds-o"><b>${esc(i.name)}</b>${i.sold_out ? '<span class="tag failed">Sold out</span>' : ''}<br>
+      Price $${esc(String(i.price))} · CJ cost $${Number(i.cost || 0).toFixed(2)} · you keep about $${(i.price * 0.81 - (i.cost || 0)).toFixed(2)}<br>
+      Ships to ${esc(i.countries.join(', '))}${i.days ? ' · ' + esc(i.days) + ' days' : ''}</div>`).join('')
+      : '<div class="em">No dropship products yet.</div>';
+  } catch (e) { st.textContent = e.message; }
+}
+async function dsLookup() {
+  const ref = gi('ds-ref'); if (!ref) { toast('Paste a CJ product link first', 'er'); return; }
+  const b = g('ds-look'); b.disabled = true; b.textContent = 'Finding…';
+  try {
+    const p = await api('POST', '/api/dropship/lookup', { ref });
+    _ds = { p, quote: null };
+    g('ds-img').src = p.image || ''; g('ds-pname').textContent = p.name || '';
+    g('ds-pinfo').textContent = p.variants.length + ' option' + (p.variants.length === 1 ? '' : 's');
+    g('ds-var').innerHTML = p.variants.map((v, i) => `<option value="${i}"${v.stock === 0 ? ' disabled' : ''}>${esc(v.name || 'Default')} — cost $${v.cost.toFixed(2)}${v.stock === 0 ? ' (out of stock)' : v.stock != null ? ' · ' + v.stock + ' in stock' : ''}</option>`).join('');
+    const firstOk = p.variants.findIndex(v => v.stock !== 0); if (firstOk >= 0) g('ds-var').value = String(firstOk);
+    g('ds-cc').innerHTML = Object.entries(p.countries).map(([c, n]) => `<label><input type="checkbox" value="${c}"${DS_DEFAULT_CC.includes(c) ? ' checked' : ''} onchange="dsVarChanged()">${esc(n)}</label>`).join('');
+    g('ds-name').value = (p.name || '').slice(0, 100); g('ds-desc').value = p.description || '';
+    g('ds-step2').hidden = false; dsVarChanged();
+  } catch (e) { toast(e.message, 'er'); }
+  b.disabled = false; b.textContent = 'Find';
+}
+function dsVarChanged() { if (_ds) _ds.quote = null; g('ds-step3').hidden = true; const v = dsVariant(); if (v && v.image) g('ds-img').src = v.image; }
+function dsVariant() { return _ds && _ds.p.variants[+g('ds-var').value]; }
+function dsCountries() { return [...document.querySelectorAll('#ds-cc input:checked')].map(x => x.value); }
+async function dsQuote() {
+  const v = dsVariant(); if (!v) return;
+  const countries = dsCountries(); if (!countries.length) { toast('Choose at least one country', 'er'); return; }
+  const b = g('ds-qbtn'); b.disabled = true; b.textContent = 'Checking shipping…';
+  try {
+    const q = await api('POST', '/api/dropship/quote', { vid: v.vid, countries });
+    if (!q.methods.length) { toast('No shipping method reaches all those countries. Untick some and try again.', 'er'); return; }
+    _ds.quote = q;
+    g('ds-ship').innerHTML = q.methods.map((m, i) => `<option value="${i}">${esc(m.name)} — $${m.price.toFixed(2)}${m.days ? ' · ' + esc(m.days) + ' days' : ''}</option>`).join('');
+    g('ds-miss').textContent = q.missing.length ? 'No shipping to: ' + q.missing.join(', ') : '';
+    const cost = v.cost + q.methods[0].price;
+    if (!gi('ds-price')) g('ds-price').value = Math.ceil((cost / 0.81) * 1.6) - 0.01;
+    g('ds-step3').hidden = false; dsCalc();
+  } catch (e) { toast(e.message, 'er'); }
+  finally { b.disabled = false; b.textContent = 'Get shipping prices'; }
+}
+function dsCalc() {
+  const v = dsVariant(); if (!v || !_ds.quote) return;
+  const m = _ds.quote.methods[+g('ds-ship').value]; const price = parseFloat(gi('ds-price')) || 0;
+  const cost = v.cost + m.price, keep = price * 0.81, profit = keep - cost;
+  g('ds-calc').innerHTML = `CJ cost: product $${v.cost.toFixed(2)} + shipping $${m.price.toFixed(2)} = <b>$${cost.toFixed(2)}</b><br>
+    You get after GalaxyVy's 19% fee: $${keep.toFixed(2)} → profit <span class="${profit >= 0.5 ? 'good' : 'bad'}">$${profit.toFixed(2)}</span>${profit < 0.5 ? ' — raise the price' : ''}`;
+}
+async function dsCreate() {
+  const v = dsVariant(); if (!v || !_ds.quote) return;
+  const m = _ds.quote.methods[+g('ds-ship').value];
+  const b = g('ds-create'); b.disabled = true; b.textContent = 'Creating…';
+  try {
+    await api('POST', '/api/dropship/items', { pid: _ds.p.pid, vid: v.vid, countries: dsCountries(), logistic: m.name, price: parseFloat(gi('ds-price')), name: gi('ds-name'), description: g('ds-desc').value });
+    toast('Pay link created ✓', 'ok');
+    g('ds-step2').hidden = true; g('ds-ref').value = ''; g('ds-price').value = ''; _ds = null;
+    loadDropship(); loadUserData();
+  } catch (e) { toast(e.message, 'er'); }
+  b.disabled = false; b.textContent = 'Create pay link';
+}
+async function dsRetry(id, btn) {
+  btn.disabled = true;
+  try { await api('POST', '/api/dropship/orders/' + encodeURIComponent(id) + '/retry', {}); toast('Sending to CJ again…', 'ok'); setTimeout(loadDropship, 2500); }
+  catch (e) { toast(e.message, 'er'); btn.disabled = false; }
+}
 function spU(id, btn) {
   document.querySelectorAll('#dash-dm .panel').forEach(p => p.classList.remove('active'));
   g(id)?.classList.add('active');
@@ -4393,6 +4525,7 @@ function spU(id, btn) {
   if (btn) btn.classList.add('active');
   if (id === 'p-api') { loadApiKey(); loadWebhookUrl(); }
   if (id === 'p-orders') loadMyOrders();
+  if (id === 'p-ds') loadDropship();
 }
 function toggleFinMenu(e) { if (e) e.stopPropagation(); g('fin-menu')?.classList.toggle('open'); }
 function closeFinMenu() { g('fin-menu')?.classList.remove('open'); }
@@ -4404,6 +4537,7 @@ function spMU(pid, bid) {
   g(bid)?.classList.add('active');
   if (pid === 'p-api') { loadApiKey(); loadWebhookUrl(); }
   if (pid === 'p-orders') loadMyOrders();
+  if (pid === 'p-ds') loadDropship();
 }
 function spA(id, btn) {
   document.querySelectorAll('#dash-dm .panel').forEach(p => p.classList.remove('active'));

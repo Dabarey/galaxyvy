@@ -58,6 +58,9 @@
     "PLATFORM_FEE_BPS": "1900",
     "REFERRAL_BPS": "100",
     "MIN_WITHDRAW_BANK": "100",
+    // Dropshipping through CJdropshipping: only these usernames. CJ_API_KEY is a secret set in Cloudflare.
+    "DROPSHIP_USERS": "elysawinkee",
+    "DROPSHIP_DAILY_CAP_USD": "200",
     "MAX_PAYMENT": "10000",
     "HOLD_DAYS": "7",
     "NEW_ACCOUNT_HOLD_DAYS": "14",
