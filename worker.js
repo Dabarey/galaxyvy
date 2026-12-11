@@ -4403,7 +4403,7 @@ async function route(request, env, ctx) {
 }
 // Security headers on every response, added here so they hold whether or not the static _headers file is applied.
 // Responses that set their own stricter policy (downloads, policy pages, media) keep it.
-var SITE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://pay.google.com https://cdnjs.cloudflare.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://challenges.cloudflare.com https://api.stripe.com https://*.stripe.com https://pay.google.com; frame-src https://challenges.cloudflare.com https://js.stripe.com https://hooks.stripe.com https://*.stripe.com https://pay.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
+var SITE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com https://pay.google.com https://cdnjs.cloudflare.com https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://challenges.cloudflare.com https://api.stripe.com https://*.stripe.com https://pay.google.com https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com https://js.stripe.com https://hooks.stripe.com https://*.stripe.com https://pay.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
 var SECURITY_HEADERS = {
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
   "X-Content-Type-Options": "nosniff",
