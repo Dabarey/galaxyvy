@@ -3387,7 +3387,8 @@ function renderConnect(u) {
         : 'Payouts are paused. Your balance stays here until you turn them back on or withdraw below.') + '</div>' +
       (a.error ? '<div style="font-size:.78rem;margin-top:.3rem;color:var(--red)">Last automatic payout failed: ' + esc(a.error) + ' — we’ll try again within 24 hours.</div>' : '') +
       '<div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem"><button class="bxs" onclick="openConnectDashboard(this)">Open Stripe dashboard</button>' +
-      '<button class="bxs" onclick="toggleAutoPayout(' + (a.auto ? 'false' : 'true') + ')">' + (a.auto ? 'Pause automatic payouts' : 'Turn automatic payouts on') + '</button></div></div>';
+      '<button class="bxs" onclick="toggleAutoPayout(' + (a.auto ? 'false' : 'true') + ')">' + (a.auto ? 'Pause automatic payouts' : 'Turn automatic payouts on') + '</button></div></div><div id="ip-box"></div>';
+    loadInstantPayout();
     return;
   }
   if (a && !a.ready) {
@@ -3402,6 +3403,27 @@ function renderConnect(u) {
     '<div class="fg" style="max-width:280px"><label>Where do you live?</label><select id="cn-country"><option value="">Choose your country…</option>' + opts + '</select></div>' +
     '<button class="ba" id="cn-btn" onclick="startConnect()"' + (u.email_verified ? '' : ' disabled') + '>Set up automatic payouts</button>' +
     (u.email_verified ? '' : '<div style="font-size:.75rem;color:var(--ink3);margin-top:.4rem">Confirm your email address first.</div>') + '</div>';
+}
+// ── Instant payout (Stripe sellers): Stripe balance → bank or debit card within minutes, for Stripe's fee
+async function loadInstantPayout() {
+  const el = g('ip-box'); if (!el) return;
+  let d; try { d = await api('GET', '/api/me/instant-payout'); } catch (e) { el.innerHTML = ''; return; }
+  if (!d.supported) { el.innerHTML = ''; return; }
+  const inStripe = (d.available || []).map(x => fmtAmt(x.amount, x.currency)).join(' + ');
+  el.innerHTML = '<div class="fs" style="margin-bottom:.8rem"><h3 style="margin-bottom:.3rem">⚡ Instant payout</h3>' +
+    (d.instant && d.instant.length
+      ? '<div style="font-size:.8rem;color:var(--ink2);line-height:1.5;margin-bottom:.6rem">Send your Stripe money to your bank or debit card now — it usually arrives within minutes. Stripe takes a small fee.</div>' +
+        d.instant.map(x => '<div style="display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-top:.4rem"><b style="font-size:1.1rem">' + esc(fmtAmt(x.amount, x.currency)) + '</b><button class="ba" style="width:auto;padding:.6rem 1.1rem" onclick="doInstantPayout(\'' + esc(x.currency) + '\', \'' + esc(fmtAmt(x.amount, x.currency)) + '\', this)">Pay out now</button></div>').join('')
+      : '<div style="font-size:.8rem;color:var(--ink2);line-height:1.5">' + (d.error ? esc(d.error) : 'Nothing available for an instant payout right now.') +
+        (inStripe ? ' In your Stripe balance: <b>' + esc(inStripe) + '</b> — Stripe sends it to your bank automatically.' : '') +
+        ' Instant payouts need a supported country and a bank or debit card that accepts them (add one in your Stripe dashboard).</div>') +
+    '</div>';
+}
+async function doInstantPayout(cur, label, btn) {
+  if (!confirm('Send ' + label + ' to your bank now? Stripe takes a small instant-payout fee.')) return;
+  btn.disabled = true; btn.textContent = 'Sending…';
+  try { const r = await api('POST', '/api/me/instant-payout', { currency: cur }); toast('⚡ ' + fmtAmt(r.amount, r.currency) + ' is on its way to your bank', 'ok'); loadInstantPayout(); }
+  catch (e) { toast(e.message, 'er'); btn.disabled = false; btn.textContent = 'Pay out now'; }
 }
 // Connect on: creators must connect Stripe to sell; card payments go straight to their own Stripe account
 function renderSellBanner(u) {
@@ -3435,7 +3457,8 @@ function renderConnectRequired(u, c, box) {
   if (a && a.ready) {
     box.innerHTML = '<div class="gbox" style="margin-bottom:.8rem;display:block"><b>✅ You’re set up to get paid</b>' +
       '<div style="font-size:.78rem;margin-top:.3rem;line-height:1.5">Card payments go straight to your Stripe account after the platform fee, and Stripe pays them into your bank on its schedule. Refunds and payout history are in your Stripe dashboard.</div>' +
-      '<div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem"><button class="bxs" onclick="openConnectDashboard(this)">Open Stripe dashboard</button></div></div>';
+      '<div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem"><button class="bxs" onclick="openConnectDashboard(this)">Open Stripe dashboard</button></div></div><div id="ip-box"></div>';
+    loadInstantPayout();
     return;
   }
   if (a && !a.ready) {

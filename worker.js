@@ -1480,9 +1480,10 @@ async function receiptView(env, txn) {
 }
 var stripeBase = (env) => env.STRIPE_API_BASE || "https://api.stripe.com";
 var STRIPE_VERSION = "2024-06-20";
-async function stripe(env, path, { method = "GET", form, idempotencyKey } = {}) {
+async function stripe(env, path, { method = "GET", form, idempotencyKey, account } = {}) {
   if (!env.STRIPE_SECRET_KEY) throw new HttpError(503, "Card payments are not set up", "stripe_unconfigured");
   const headers = { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "Stripe-Version": STRIPE_VERSION };
+  if (account) headers["Stripe-Account"] = account;  // act on a seller's own (Express) Stripe account
   if (form) headers["Content-Type"] = "application/x-www-form-urlencoded";
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
   const res = await fetch(`${stripeBase(env)}${path}`, { method, headers, body: form ? new URLSearchParams(form).toString() : void 0 });
@@ -2216,6 +2217,42 @@ async function decideSellerRequest(env, request, id, ctx) {
       : `Sorry, we couldn't approve your request to sell right now.${reason ? `\n\nReason: ${reason}` : ""}\n\nYou can still post, follow creators and buy. Reply to this email if you have questions.`
   }));
   return json({ ok: true, status: approve ? "approved" : "rejected" });
+}
+// Instant Payouts: a Stripe seller sends their Stripe balance to their bank/debit card within minutes (Stripe charges a fee)
+async function instantBalance(env, u) {
+  if (!u.stripe_account_id || !u.stripe_payouts_ready) throw bad("Connect Stripe first to use instant payouts.", "no_stripe");
+  const r = await stripe(env, "/v1/balance", { account: u.stripe_account_id });
+  if (!r.ok) throw new HttpError(502, "Couldn't read your Stripe balance. Try again in a minute.", "stripe_balance");
+  const list = (r.data.instant_available || []).map((b) => {
+    const net = Array.isArray(b.net_available) && b.net_available.length ? b.net_available.reduce((a, x) => a + (x.amount || 0), 0) : b.amount;
+    return { currency: String(b.currency).toUpperCase(), amount_minor: Math.min(b.amount, net) };
+  }).filter((b) => b.amount_minor > 0);
+  const pending = (r.data.available || []).map((b) => ({ currency: String(b.currency).toUpperCase(), amount_minor: b.amount })).filter((b) => b.amount_minor > 0);
+  return { instant: list, available: pending };
+}
+async function instantPayoutInfo(env, request) {
+  const u = await requireUser(env, request);
+  if (!u.stripe_account_id || !u.stripe_payouts_ready) return json({ supported: false });
+  const b = await instantBalance(env, u).catch((e) => ({ error: e.message }));
+  if (b.error) return json({ supported: true, error: b.error, instant: [], available: [] });
+  return json({ supported: true, instant: b.instant.map((x) => ({ ...x, amount: toMajor(x.amount_minor, x.currency) })), available: b.available.map((x) => ({ ...x, amount: toMajor(x.amount_minor, x.currency) })) });
+}
+async function instantPayout(env, request) {
+  const u = await requireUser(env, request);
+  await rateLimit(env, `instpay:${u.id}`, 5, 36e5);
+  const body = await readJson(request);
+  const cur = String(body.currency || "").toUpperCase();
+  const { instant } = await instantBalance(env, u);
+  const pick = instant.find((x) => x.currency === cur) || (instant.length === 1 && !cur ? instant[0] : null);
+  if (!pick) throw bad("Nothing is available for an instant payout right now.", "no_instant");
+  const r = await stripe(env, "/v1/payouts", {
+    method: "POST", account: u.stripe_account_id,
+    idempotencyKey: `instpay-${u.id}-${pick.currency}-${pick.amount_minor}-${Math.floor(Date.now() / 6e4)}`,
+    form: { amount: String(pick.amount_minor), currency: pick.currency.toLowerCase(), method: "instant", "metadata[source]": "galaxyvy_instant" }
+  });
+  if (!r.ok) throw bad("Stripe couldn't send an instant payout: " + String(r.data?.error?.message || r.status).slice(0, 200), "instant_failed");
+  await audit(env, u.id, "instant_payout", r.data.id, { amount: pick.amount_minor, currency: pick.currency });
+  return json({ ok: true, amount: toMajor(pick.amount_minor, pick.currency), currency: pick.currency, arrival: r.data.arrival_date || null, fee_note: "Stripe's instant payout fee is taken from the amount." });
 }
 var minAutoPayout = (env, currency) => toMinor(parseFloat(env.MIN_AUTO_PAYOUT || "10") * curScale(currency), currency);
 var connectView = (env, u) => ({
@@ -4226,6 +4263,10 @@ async function route(request, env, ctx) {
       return dropshipCreate(env, request);
     case "GET /api/dropship":
       return dropshipOrders(env, request);
+    case "GET /api/me/instant-payout":
+      return instantPayoutInfo(env, request);
+    case "POST /api/me/instant-payout":
+      return instantPayout(env, request);
     case "POST /api/dropship/connect":
       return dropshipConnect(env, request);
     case "DELETE /api/dropship/connect":
