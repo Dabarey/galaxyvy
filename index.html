@@ -14,34 +14,6 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <link rel="preload" href="/fonts/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin>
 <style>@font-face{font-family:'Plus Jakarta Sans';src:url('/fonts/plus-jakarta-sans.woff2') format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
-/* ---- Gold & sparkle theme ---- */
-.nb.p,.hbtn.p,.ba{background:var(--gold-grad)!important;border-color:#7a4c00!important;color:#fff!important;position:relative;overflow:hidden;isolation:isolate;}
-.nb.p::after,.hbtn.p::after,.ba::after,.sc-btn::after,.wall-pay-btn::after{content:'';position:absolute;inset:0;background:var(--gold-shine);background-size:250% 100%;background-position:120% 0;z-index:-1;animation:gv-shine 4.5s ease-in-out infinite;pointer-events:none;}
-.nb.p:hover,.hbtn.p:hover,.ba:hover{filter:brightness(1.08);}
-/* Pay and Follow: light green (dark text keeps it readable) */
-.sc-btn,.wall-pay-btn,.ig-follow-btn:not(.following),.follow-btn.not-following,.wall-follow-btn:not(.following),.co-follow{background:linear-gradient(135deg,#bbf7d0 0%,#86efac 40%,#4ade80 100%)!important;color:#052e16!important;border-color:#4ade80!important;position:relative;overflow:hidden;isolation:isolate;}
-.sc-btn:hover,.wall-pay-btn:hover,.ig-follow-btn:not(.following):hover,.follow-btn.not-following:hover,.wall-follow-btn:not(.following):hover,.co-follow:hover{filter:brightness(1.05) saturate(1.1);opacity:1;}
-.sc-btn:disabled{filter:grayscale(.4);opacity:.75;}
-@keyframes gv-shine{0%,55%{background-position:120% 0}85%,100%{background-position:-120% 0}}
-.logo-dot{background:radial-gradient(circle at 35% 35%,#fff7cc,#eab308 45%,#a16207);box-shadow:0 0 0 2px rgba(234,179,8,.18),0 0 10px rgba(234,179,8,.65);animation:gv-twinkle 2.8s ease-in-out infinite;}
-@keyframes gv-twinkle{0%,100%{box-shadow:0 0 0 2px rgba(234,179,8,.15),0 0 6px rgba(234,179,8,.45)}50%{box-shadow:0 0 0 3px rgba(234,179,8,.25),0 0 16px rgba(250,204,21,.9)}}
-.gv-sparkles{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0}
-.gv-sparkles i{position:absolute;width:var(--s,14px);height:var(--s,14px);clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);background:linear-gradient(135deg,#fff3b0,#eab308 60%,#a16207);opacity:0;animation:gv-spark 3.6s ease-in-out infinite;animation-delay:var(--d,0s)}
-@keyframes gv-spark{0%,100%{opacity:0;transform:scale(.3) rotate(0deg)}45%{opacity:.95;transform:scale(1) rotate(45deg)}60%{opacity:.85;transform:scale(.9) rotate(60deg)}}
-.lp-hero{position:relative;background:radial-gradient(ellipse 90% 60% at 50% -10%,rgba(250,204,21,.16),transparent 70%),var(--surf)}
-.lp-hero>*:not(.gv-sparkles){position:relative;z-index:1}
-@media (prefers-reduced-motion: reduce){.nb.p::after,.hbtn.p::after,.ba::after,.sc-btn::after,.wall-pay-btn::after,.logo-dot,.gv-sparkles i{animation:none}.gv-sparkles i{opacity:.7;transform:none}}
-
-/* ---- Profile pages: Midnight Galaxy theme ---- */
-body[data-view=profile]{--bg:#0b1026;--surf:#121a3a;--s2:#18224a;--s3:#27325e;--ink:#f8fafc;--ink1:#f8fafc;--ink2:#c7d2fe;--ink3:#9aa6d6;--bord:#27325e;--acc:#fbbf24;--ad:#f59e0b;--al:#1e2550;
-  color:#f8fafc;background:radial-gradient(1px 1px at 12% 18%,#fff8 50%,transparent),radial-gradient(1px 1px at 72% 9%,#fff9 50%,transparent),radial-gradient(1.5px 1.5px at 88% 34%,#fde68acc 50%,transparent),radial-gradient(1px 1px at 33% 62%,#fff7 50%,transparent),radial-gradient(1px 1px at 58% 78%,#fff8 50%,transparent),radial-gradient(1.5px 1.5px at 8% 86%,#fde68aaa 50%,transparent),radial-gradient(900px 500px at 85% -10%,#4c1d9566,transparent),radial-gradient(800px 500px at -10% 40%,#1d4ed844,transparent),#0b1026;background-attachment:fixed}
-body[data-view=profile] .nav{background:rgba(11,16,38,.88);border-color:#27325e}
-body[data-view=profile] .nb{color:#f8fafc;border-color:#27325e}
-body[data-view=profile] .nb:hover{background:#18224a}
-body[data-view=profile] input,body[data-view=profile] textarea,body[data-view=profile] select{background:#18224a;color:#f8fafc;border-color:#27325e}
-body[data-view=profile] .sup-btn{background:#f8fafc;color:#0b1026}
-body[data-view=profile] .ig-follow-btn:not(.following),body[data-view=profile] .wall-follow-btn:not(.following),body[data-view=profile] .follow-btn.not-following{background:linear-gradient(135deg,#fde68a,#fbbf24 55%,#f59e0b)!important;color:#1a1200!important;border-color:#fbbf24!important}
-body[data-view=profile] .ig-follow-btn.following{background:#18224a;color:#f8fafc;border-color:#27325e}
 </style>
 <style>
 :root{
@@ -887,6 +859,47 @@ tbody tr:hover td{background:var(--bg);}
 .sales-ttl2{font-weight:700;font-size:.8rem;margin:.9rem 0 .4rem;color:var(--ink2)}.st-row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:.6rem;align-items:center;padding:.28rem 0;font-size:.8rem}
 .st-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st-bar{height:8px;background:var(--s2,rgba(127,127,127,.12));border-radius:4px;overflow:hidden}.st-bar i{display:block;height:100%;background:var(--acc);border-radius:4px}.st-val{font-weight:700;white-space:nowrap;text-align:right}.st-val span{font-weight:400;color:var(--ink3)}
 </style>
+<style id="theme-aurora">
+/* ==== Aurora Glass theme: dark aurora background, glass cards, pink→violet gradients ==== */
+:root{--bg:#0f0a1f;--surf:rgba(32,22,62,.72);--s2:rgba(255,255,255,.07);--s3:rgba(255,255,255,.12);
+  --ink:#fff;--ink1:#fff;--ink2:#d9d3ee;--ink3:#a9a0c9;--bord:rgba(255,255,255,.14);
+  --acc:#f472b6;--al:rgba(244,114,182,.14);--ad:#f9a8d4;
+  --aur-grad:linear-gradient(90deg,#f472b6,#a78bfa);--aur-text:linear-gradient(90deg,#f9a8d4,#a5b4fc,#67e8f9);
+  --gold-grad:var(--aur-grad);--gld-l:rgba(251,191,36,.12);--gld-b:rgba(251,191,36,.35);--gld-d:#fcd34d;
+  --grn:#4ade80;--gl:rgba(74,222,128,.13);--gd:#86efac;--red:#f87171;--rl:rgba(248,113,113,.13);
+  --gld:#fbbf24;--gdl:rgba(251,191,36,.12);--pur:#c4b5fd;--pl:rgba(167,139,250,.15);
+  --sh:0 8px 30px rgba(0,0,0,.25);color-scheme:dark}
+html{background:#0f0a1f}
+body{background:radial-gradient(600px 480px at 8% -5%,rgba(124,58,237,.55),transparent 70%),radial-gradient(520px 440px at 105% 25%,rgba(219,39,119,.42),transparent 70%),radial-gradient(520px 520px at 30% 105%,rgba(14,165,233,.32),transparent 70%),#0f0a1f;background-attachment:fixed;color:var(--ink)}
+.loading-screen{background:#0f0a1f}
+.nav{background:rgba(15,10,31,.62)!important;border-color:var(--bord)!important}
+.mnav{background:rgba(15,10,31,.82)!important;border-color:var(--bord)!important}
+.fin-menu{background:rgba(32,22,62,.96)!important}
+/* glass surfaces */
+.fs,.co-card,.ig-card,.wall-card,.sc,.stat,.panel .card,.dash-card,.txn,.ds-o,.mdl,.modal,.lm-box,.ep-box,.pol-content{backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+input,textarea,select{background:rgba(255,255,255,.07)!important;color:var(--ink)!important;border-color:var(--bord)!important}
+input::placeholder,textarea::placeholder{color:var(--ink3)!important}
+select option{background:#1b1433;color:#fff}
+/* logo */
+.logo-dot{background:linear-gradient(135deg,#f472b6,#a78bfa)!important;box-shadow:0 0 12px rgba(244,114,182,.7)!important}
+/* buttons: main, pay and follow share the aurora gradient */
+.nb.p,.hbtn.p,.ba,.sc-btn,.wall-pay-btn,.ig-follow-btn:not(.following),.follow-btn.not-following,.wall-follow-btn:not(.following),.co-follow{background:var(--aur-grad)!important;color:#fff!important;border-color:transparent!important;box-shadow:0 8px 24px rgba(219,39,119,.35)}
+.nb.p:hover,.hbtn.p:hover,.ba:hover,.sc-btn:hover,.wall-pay-btn:hover,.co-follow:hover{filter:brightness(1.08)}
+.sc-btn:disabled,.ba:disabled{filter:saturate(.4);opacity:.7}
+.nb,.hbtn,.bxs{background:rgba(255,255,255,.08);color:var(--ink);border-color:var(--bord)}
+.nb:hover,.bxs:hover{background:rgba(255,255,255,.14)}
+.sup-btn{background:#fff!important;color:#1e1036!important}
+/* headings with the aurora shine */
+.lp-hero h1 em,.lp-hero h1 i,.lp-hero .hl{background:var(--aur-text);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lp-hero{background:transparent!important}
+.co-hd{background:linear-gradient(160deg,rgba(124,58,237,.35),rgba(219,39,119,.25))!important}
+.prof-card{background:linear-gradient(135deg,#7c3aed,#db2777)!important}
+.toast{background:rgba(32,22,62,.95);color:#fff}
+/* placeholder colours for items without a photo: aurora shades */
+.gr0{background:linear-gradient(135deg,#7c3aed,#f472b6)!important}.gr1{background:linear-gradient(135deg,#db2777,#a78bfa)!important}
+.gr2{background:linear-gradient(135deg,#0ea5e9,#a78bfa)!important}.gr3{background:linear-gradient(135deg,#4c1d95,#db2777)!important}.gr4{background:linear-gradient(135deg,#1e1b4b,#7c3aed)!important}
+@media (prefers-reduced-motion: reduce){*{animation:none!important}}
+</style>
 </head>
 <body>
 
@@ -917,7 +930,6 @@ tbody tr:hover td{background:var(--bg);}
 
   <!-- HERO -->
   <div class="lp-hero">
-    <div class="gv-sparkles" aria-hidden="true"><i style="left:8%;top:18%;--s:16px;--d:0s"></i><i style="left:88%;top:12%;--s:12px;--d:0.9s"></i><i style="left:20%;top:70%;--s:10px;--d:1.7s"></i><i style="left:78%;top:62%;--s:18px;--d:2.4s"></i><i style="left:50%;top:6%;--s:11px;--d:1.2s"></i><i style="left:94%;top:40%;--s:9px;--d:3s"></i><i style="left:4%;top:48%;--s:12px;--d:2s"></i></div>
     <div class="lp-chip">✦ For creators, makers and small shops</div>
     <h1 class="lp-h1">Sell anything.<br><span style="color:var(--acc)">Share your work.</span><br><span style="color:var(--gld)">Get paid by fans.</span></h1>
     <p class="lp-sub">Payment links, a creator profile and fan subscriptions in one place. Buyers pay by card — you get paid to your bank.</p>
