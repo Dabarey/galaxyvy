@@ -1651,6 +1651,7 @@ async function renderUserDash() {
           <div class="fg"><label>Option (colour / size)</label><select id="ds-var" onchange="dsVarChanged()"></select></div>
           <div class="fg"><label>Ship to</label><div class="ds-cc" id="ds-cc"></div></div>
           <button type="button" class="bxs" id="ds-qbtn" onclick="dsQuote()">Get shipping prices</button>
+          <div class="ds-status" id="ds-ship-status" hidden style="margin-top:.8rem"></div>
           <div id="ds-step3" hidden>
             <div class="fg mt2"><label>Shipping method</label><select id="ds-ship" onchange="dsCalc()"></select><div class="photo-hint" id="ds-miss"></div></div>
             <div class="fg"><label>Name buyers see</label><input type="text" id="ds-name" maxlength="100"></div>
@@ -4558,7 +4559,7 @@ async function dsLookup() {
   } catch (e) { toast(e.message, 'er'); }
   b.disabled = false; b.textContent = 'Find';
 }
-function dsVarChanged() { if (_ds) _ds.quote = null; g('ds-step3').hidden = true; const v = dsVariant(); if (v && v.image) g('ds-img').src = v.image; }
+function dsVarChanged() { if (_ds) _ds.quote = null; g('ds-step3').hidden = true; if (g('ds-ship-status')) g('ds-ship-status').hidden = true; const v = dsVariant(); if (v && v.image) g('ds-img').src = v.image; }
 function dsVariant() { return _ds && _ds.p.variants[+g('ds-var').value]; }
 function dsCountries() { return [...document.querySelectorAll('#ds-cc input:checked')].map(x => x.value); }
 async function dsQuote() {
@@ -4567,9 +4568,18 @@ async function dsQuote() {
   const b = g('ds-qbtn'); b.disabled = true; b.textContent = 'Checking shipping…';
   try {
     const q = await api('POST', '/api/dropship/quote', { vid: v.vid, countries });
-    if (!q.methods.length) { toast('No shipping method reaches all those countries. Untick some and try again.', 'er'); return; }
+    const status = (q.per_country || []).map(c => c.ok ? `✅ ${esc(c.name)}` : `❌ ${esc(c.name)} — ${esc(c.reason)}`).join('<br>');
+    if (!q.methods.length) {
+      const okOnes = (q.per_country || []).filter(c => c.ok);
+      g('ds-ship-status').innerHTML = (okOnes.length && okOnes.length < countries.length
+        ? '<b>No single shipping method reaches all of these. Keep only the ✅ countries (or do them one at a time):</b><br>'
+        : okOnes.length ? '<b>Each country works, but not with the same shipping method. Try fewer countries at once:</b><br>'
+        : '<b>CJ has no shipping for this option to these countries. Try another colour/size, or another product:</b><br>') + status;
+      g('ds-ship-status').hidden = false; g('ds-step3').hidden = true; return;
+    }
+    g('ds-ship-status').hidden = true;
     _ds.quote = q;
-    g('ds-ship').innerHTML = q.methods.map((m, i) => `<option value="${i}">${esc(m.name)} — $${m.price.toFixed(2)}${m.days ? ' · ' + esc(m.days) + ' days' : ''}</option>`).join('');
+    g('ds-ship').innerHTML = q.methods.map((m, i) => `<option value="${i}">${esc(m.name)}${m.from && m.from !== 'CN' ? ' (from ' + esc(m.from) + ' warehouse)' : ''} — $${m.price.toFixed(2)}${m.days ? ' · ' + esc(m.days) + ' days' : ''}</option>`).join('');
     g('ds-miss').textContent = q.missing.length ? 'No shipping to: ' + q.missing.join(', ') : '';
     const cost = v.cost + q.methods[0].price;
     if (!gi('ds-price')) g('ds-price').value = Math.ceil((cost / 0.81) * 1.6) - 0.01;
@@ -4589,7 +4599,7 @@ async function dsCreate() {
   const m = _ds.quote.methods[+g('ds-ship').value];
   const b = g('ds-create'); b.disabled = true; b.textContent = 'Creating…';
   try {
-    await api('POST', '/api/dropship/items', { pid: _ds.p.pid, vid: v.vid, countries: dsCountries(), logistic: m.name, price: parseFloat(gi('ds-price')), name: gi('ds-name'), description: g('ds-desc').value });
+    await api('POST', '/api/dropship/items', { pid: _ds.p.pid, vid: v.vid, countries: dsCountries(), logistic: m.name, from: m.from || 'CN', price: parseFloat(gi('ds-price')), name: gi('ds-name'), description: g('ds-desc').value });
     toast('Pay link created ✓', 'ok');
     g('ds-step2').hidden = true; g('ds-ref').value = ''; g('ds-price').value = ''; _ds = null;
     loadDropship(); loadUserData();

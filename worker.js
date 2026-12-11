@@ -2730,10 +2730,28 @@ function cjVariantStock(v) {
   for (const x of inv) for (const y of (x.inventory || [x])) if (y && y.totalInventory != null) { total += +y.totalInventory || 0; known = true; }
   return known ? total : null;
 }
-async function cjFreight(env, owner, vid, from, country) {
+async function cjFreightRaw(env, owner, vid, from, country) {
   const r = await cj(env, owner, "/logistic/freightCalculate", { method: "POST", body: { startCountryCode: from, endCountryCode: country, products: [{ quantity: 1, vid }] } });
-  if (!r.ok || !Array.isArray(r.data)) return [];
-  return r.data.map((o) => ({ name: o.logisticName, days: o.logisticAging, price: +(o.totalPostageFee ?? o.logisticPrice) || 0 })).filter((o) => o.name);
+  if (!r.ok || !Array.isArray(r.data)) return { opts: [], msg: r.ok ? "" : String(r.message || "").slice(0, 160) };
+  return { opts: r.data.map((o) => ({ name: o.logisticName, days: o.logisticAging, price: +(o.totalPostageFee ?? o.logisticPrice) || 0, from })).filter((o) => o.name), msg: "" };
+}
+async function cjFreight(env, owner, vid, from, country) {
+  return (await cjFreightRaw(env, owner, vid, from, country)).opts;
+}
+// Which warehouses (countries) this variant can ship from: CJ's stock list first, China as the fallback
+async function cjOrigins(env, owner, vid, variant) {
+  const out = [];
+  const add = (c, n) => { c = String(c || "").toUpperCase(); if (/^[A-Z]{2}$/.test(c) && (n == null || +n > 0) && !out.includes(c)) out.push(c); };
+  for (const x of (variant?.inventories || [])) add(x.countryCode, x.totalInventory ?? x.totalInventoryNum);
+  const r = await cj(env, owner, "/product/stock/queryByVid", { query: { vid } });
+  if (r.ok && Array.isArray(r.data)) for (const x of r.data) add(x.countryCode || x.areaEn, x.totalInventoryNum ?? x.storageNum ?? x.totalInventory);
+  if (!out.includes("CN")) out.push("CN");
+  return out.slice(0, 4);
+}
+// All shipping options to one country, from every warehouse that has the variant
+async function cjFreightAll(env, owner, vid, origins, country) {
+  const res = await Promise.all(origins.map((o) => cjFreightRaw(env, owner, vid, o, country)));
+  return { opts: res.flatMap((r) => r.opts), msg: res.map((r) => r.msg).find(Boolean) || "" };
 }
 // Connect / disconnect the seller's own CJ account
 async function dropshipConnect(env, request) {
@@ -2772,7 +2790,7 @@ async function dropshipLookup(env, request) {
   return json({
     pid: p.pid, name: p.productNameEn, image: p.bigImage || (p.productImageSet || [])[0] || null, images: (p.productImageSet || []).slice(0, 6),
     description: stripHtml(p.description).slice(0, 500),
-    variants: (p.variants || []).map((v) => ({ vid: v.vid, name: v.variantNameEn || v.variantKey || v.variantSku, key: v.variantKey, cost: +v.variantSellPrice || 0, image: v.variantImage || null, stock: cjVariantStock(v) })),
+    variants: (p.variants || []).map((v) => ({ vid: v.vid, name: v.variantKey || v.variantNameEn || v.variantSku, key: v.variantKey, cost: +v.variantSellPrice || 0, image: v.variantImage || null, stock: cjVariantStock(v) })),
     countries: DS_COUNTRIES, blocked: DS_BLOCKED.test(p.productNameEn || "")
   });
 }
@@ -2787,17 +2805,24 @@ async function dropshipQuote(env, request) {
   const u = await requireDropship(env, request);
   await rateLimit(env, `cj:${u.id}`, 300, 36e5);
   const b = await readJson(request);
-  const vid = String(b.vid || "").slice(0, 64), from = /^[A-Z]{2}$/.test(String(b.from || "")) ? b.from : "CN";
+  const vid = String(b.vid || "").slice(0, 64);
   if (!vid) throw bad("Choose a variant first.");
   const countries = cleanDsCountries(b.countries);
-  const per = await Promise.all(countries.map((c) => cjFreight(env, u, vid, from, c)));
-  const byName = {};
-  per.forEach((opts, i) => opts.forEach((o) => { (byName[o.name] ||= []).push({ ...o, country: countries[i] }); }));
-  const methods = Object.entries(byName).filter(([, v]) => v.length === countries.length).map(([name, v]) => {
+  const origins = await cjOrigins(env, u, vid, null);
+  const per = await Promise.all(countries.map((c) => cjFreightAll(env, u, vid, origins, c)));
+  // A method can be offered only if the same carrier from the same warehouse reaches every chosen country
+  const byKey = {};
+  per.forEach((r, i) => r.opts.forEach((o) => { (byKey[o.from + "|" + o.name] ||= []).push({ ...o, country: countries[i] }); }));
+  const methods = Object.entries(byKey).filter(([, v]) => v.length === countries.length).map(([key, v]) => {
     const nums = v.flatMap((x) => String(x.days || "").split(/[^0-9]+/).filter(Boolean).map(Number));
-    return { name, price: Math.max(...v.map((x) => x.price)), days: nums.length ? `${Math.min(...nums)}–${Math.max(...nums)}` : "" };
+    return { name: v[0].name, from: v[0].from, price: Math.max(...v.map((x) => x.price)), days: nums.length ? `${Math.min(...nums)}–${Math.max(...nums)}` : "" };
   }).sort((a, b2) => a.price - b2.price);
-  return json({ methods, missing: countries.filter((c, i) => !per[i].length) });
+  return json({
+    methods, origins,
+    missing: countries.filter((c, i) => !per[i].opts.length),
+    // For each country on its own: does anything reach it, and if not, what CJ said
+    per_country: countries.map((c, i) => ({ code: c, name: DS_COUNTRIES[c], ok: per[i].opts.length > 0, cheapest: per[i].opts.length ? Math.min(...per[i].opts.map((o) => o.price)) : null, reason: per[i].opts.length ? "" : (per[i].msg || "CJ has no shipping to this country for this product") }))
+  });
 }
 // Copy the supplier's main photo into our storage so the pay link has its own picture
 async function importImage(env, userId, src) {
