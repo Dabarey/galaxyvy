@@ -4498,7 +4498,7 @@ function dashHome() {
 // ---------- Dropship (CJdropshipping) ----------
 let _ds = null;
 const DS_DEFAULT_CC = ['US', 'GB', 'CA', 'AU'];
-const DS_TAG = { pending: 'Sending to CJ', placed: 'Ordered at CJ', unpaid: 'Needs payment at CJ', shipped: 'Shipped', failed: 'Failed', held: 'On hold', skipped: 'Skipped (refunded)', refunded: 'Buyer refunded' };
+const DS_TAG = { pending: 'Sending to CJ', sending: 'Sending to CJ', placed: 'Ordered at CJ', unpaid: 'Needs payment at CJ', shipped: 'Shipped', failed: 'Failed', held: 'On hold', skipped: 'Skipped (refunded)', refunded: 'Buyer refunded' };
 async function loadDropship() {
   const st = g('ds-status');
   try {

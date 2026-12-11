@@ -2937,6 +2937,23 @@ async function dropshipRun(env) {
   const now = nowIso();
   const owners = {};
   const ownerOf = async (id) => owners[id] ||= await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id).first();
+  // A run that stopped half-way leaves 'sending' behind: try those again after 15 minutes
+  await env.DB.prepare("UPDATE dropship_orders SET status = 'pending' WHERE status = 'sending' AND updated_at <= ? AND cj_order_id IS NULL").bind(new Date(Date.now() - 15 * 6e4).toISOString()).run();
+  // First (no CJ calls needed): nothing shipped after N days -> refund the buyer before they dispute with their bank: refund the buyer before they dispute with their bank
+  const late = (await env.DB.prepare(
+    `SELECT d.*, t.provider, t.provider_ref, t.status AS txn_status, t.description AS txn_desc FROM dropship_orders d JOIN transactions t ON t.id = d.txn_id
+     WHERE d.status IN ('pending','sending','placed','unpaid','held','failed') AND d.created_at <= ? LIMIT 10`
+  ).bind(new Date(Date.now() - DS_REFUND_DAYS(env) * 864e5).toISOString()).all()).results;
+  for (const d of late) {
+    const owner = await ownerOf(d.owner_id);
+    if (d.txn_status === "succeeded") {
+      const r = await dsRefundBuyer(env, d);
+      if (!r.ok) { await env.DB.prepare("UPDATE dropship_orders SET error = ?, updated_at = ? WHERE id = ?").bind("Automatic refund failed — refund it from Stripe", now, d.id).run(); await alert(env, "Dropship auto-refund failed", [`Transaction: ${d.txn_id}`, `Status: ${r.status}`]); continue; }
+    }
+    await env.DB.prepare("UPDATE dropship_orders SET status = 'refunded', error = ?, updated_at = ? WHERE id = ?").bind(`Not shipped within ${DS_REFUND_DAYS(env)} days — buyer refunded`, now, d.id).run();
+    await dsReleaseHold(env, d.txn_id);
+    await dsNotify(env, owner, "Buyer refunded: order didn't ship", [`Order for: ${d.txn_desc}`, `It didn't ship within ${DS_REFUND_DAYS(env)} days, so the buyer was refunded in full.`, d.cj_order_id ? `Cancel CJ order ${d.cj_order_id} in your CJ account to get your CJ money back.` : "Nothing was paid at CJ."]);
+  }
   const pending = (await env.DB.prepare(
     `SELECT d.*, t.ship_json, t.status AS txn_status, t.payer_email, t.description AS txn_desc, i.dropship_vid, i.dropship_logistic, i.dropship_from, i.dropship_cost_usd
      FROM dropship_orders d JOIN transactions t ON t.id = d.txn_id JOIN items i ON i.id = d.item_id
@@ -2957,6 +2974,9 @@ async function dropshipRun(env) {
       await dsNotify(env, owner, "Order on hold: daily limit reached", [`Order for: ${d.txn_desc}`, `Today's CJ spending would pass your $${cap} limit.`, "Press Retry on the order to send it anyway, or raise the limit."]);
       continue;
     }
+    // Claim it first so two overlapping runs can never send the same order to CJ twice
+    const claim = await env.DB.prepare("UPDATE dropship_orders SET status = 'sending', updated_at = ? WHERE id = ? AND status = 'pending'").bind(now, d.id).run();
+    if (!claim.meta.changes) continue;
     const s = d.ship_json ? JSON.parse(d.ship_json) : {};
     const autoPay = !!owner.cj_auto_pay;
     const r = await cj(env, owner, "/shopping/order/createOrderV2", { method: "POST", body: {
@@ -2969,12 +2989,12 @@ async function dropshipRun(env) {
       const st = String(r.data.orderStatus || "");
       const unpaid = autoPay ? ["UNPAID", "CREATED", "IN_CART"].includes(st) : true;
       const cost = +(r.data.actualPayment ?? r.data.orderAmount) || d.dropship_cost_usd || null;
-      await env.DB.prepare("UPDATE dropship_orders SET status = ?, cj_order_id = ?, cj_status = ?, cost_usd = ?, error = NULL, attempts = attempts + 1, updated_at = ? WHERE id = ?")
+      await env.DB.prepare("UPDATE dropship_orders SET status = ?, cj_order_id = ?, cj_status = ?, cost_usd = ?, error = NULL, attempts = attempts + 1, updated_at = ? WHERE id = ? AND status = 'sending'")
         .bind(unpaid ? "unpaid" : "placed", String(r.data.orderId || r.data.orderNumber), st || null, cost, now, d.id).run();
       if (unpaid) await dsNotify(env, owner, "Pay this order at CJ", [`Order for: ${d.txn_desc}`, `CJ order: ${r.data.orderId || r.data.orderNumber}`, autoPay ? "Your CJ wallet was too low to pay it. Top up your CJ wallet and pay this order in your CJ account (My Orders). GalaxyVy checks every hour and sends tracking to the buyer once it ships." : "Auto-pay is off: pay this order in your CJ account.", `If it doesn't ship within ${DS_REFUND_DAYS(env)} days of the sale, the buyer is refunded automatically.`]);
     } else {
       const attempts = (d.attempts || 0) + 1, failed = attempts >= 3;
-      await env.DB.prepare("UPDATE dropship_orders SET status = ?, error = ?, attempts = ?, next_try_at = ?, updated_at = ? WHERE id = ?")
+      await env.DB.prepare("UPDATE dropship_orders SET status = ?, error = ?, attempts = ?, next_try_at = ?, updated_at = ? WHERE id = ? AND status = 'sending'")
         .bind(failed ? "failed" : "pending", String(r.message || "CJ refused the order").slice(0, 300), attempts, new Date(Date.now() + 15 * 6e4).toISOString(), now, d.id).run();
       if (failed) await dsNotify(env, owner, "Order FAILED at CJ", [`Order for: ${d.txn_desc}`, `Reason: ${r.message || "unknown"}`, "Fix it in CJ and press Retry on the order.", `If it doesn't ship within ${DS_REFUND_DAYS(env)} days of the sale, the buyer is refunded automatically.`]);
     }
@@ -2992,34 +3012,19 @@ async function dropshipRun(env) {
     if (track) {
       const avail = await availableAtFor(env, d.owner_id) || now;
       await env.DB.batch([
-        env.DB.prepare("UPDATE dropship_orders SET status = 'shipped', cj_status = ?, tracking = ?, carrier = ?, checked_at = ?, updated_at = ? WHERE id = ?").bind(st, track, carrier, now, now, d.id),
+        env.DB.prepare("UPDATE dropship_orders SET status = 'shipped', cj_status = ?, tracking = ?, carrier = ?, checked_at = ?, updated_at = ? WHERE id = ? AND status IN ('placed','unpaid')").bind(st, track, carrier, now, now, d.id),
         env.DB.prepare("UPDATE transactions SET ship_status = 'shipped', ship_carrier = ?, ship_tracking = ?, shipped_at = COALESCE(shipped_at, ?) WHERE id = ? AND ship_status IS NOT NULL").bind(carrier, track, now, d.txn_id),
         // Now it has shipped, the seller's money starts the normal hold
         env.DB.prepare("UPDATE ledger SET available_at = ? WHERE txn_id = ? AND kind = 'sale' AND available_at = ?").bind(avail, d.txn_id, DS_HELD_UNTIL)
       ]);
       if (d.payer_email) await shippedEmail(env, { to: d.payer_email, business: owner?.business_name || owner?.full_name || "The seller", description: d.txn_desc, carrier, tracking: track, trackingLink: null, shipping: d.ship_json ? JSON.parse(d.ship_json) : null });
     } else if (st === "CANCELLED") {
-      await env.DB.prepare("UPDATE dropship_orders SET status = 'failed', cj_status = ?, error = 'Cancelled at CJ', cj_order_id = NULL, checked_at = ?, updated_at = ? WHERE id = ?").bind(st, now, now, d.id).run();
+      await env.DB.prepare("UPDATE dropship_orders SET status = 'failed', cj_status = ?, error = 'Cancelled at CJ', cj_order_id = NULL, checked_at = ?, updated_at = ? WHERE id = ? AND status IN ('placed','unpaid')").bind(st, now, now, d.id).run();
       await dsNotify(env, owner, "Order cancelled at CJ", [`Order for: ${d.txn_desc}`, `CJ order: ${d.cj_order_id}`, "Press Retry on the order to place it again.", `If it doesn't ship within ${DS_REFUND_DAYS(env)} days of the sale, the buyer is refunded automatically.`]);
     } else {
       const paid = ["PENDING", "PROCESSING", "UNSHIPPED", "SHIPPED", "DELIVERED"].includes(st);
-      await env.DB.prepare("UPDATE dropship_orders SET status = ?, cj_status = ?, checked_at = ?, updated_at = ? WHERE id = ?").bind(paid ? "placed" : d.status, st || d.cj_status, now, now, d.id).run();
+      await env.DB.prepare("UPDATE dropship_orders SET status = ?, cj_status = ?, checked_at = ?, updated_at = ? WHERE id = ? AND status IN ('placed','unpaid')").bind(paid ? "placed" : d.status, st || d.cj_status, now, now, d.id).run();
     }
-  }
-  // Nothing shipped after N days: refund the buyer before they dispute with their bank
-  const late = (await env.DB.prepare(
-    `SELECT d.*, t.provider, t.provider_ref, t.status AS txn_status, t.description AS txn_desc FROM dropship_orders d JOIN transactions t ON t.id = d.txn_id
-     WHERE d.status IN ('pending','placed','unpaid','held','failed') AND d.created_at <= ? LIMIT 10`
-  ).bind(new Date(Date.now() - DS_REFUND_DAYS(env) * 864e5).toISOString()).all()).results;
-  for (const d of late) {
-    const owner = await ownerOf(d.owner_id);
-    if (d.txn_status === "succeeded") {
-      const r = await dsRefundBuyer(env, d);
-      if (!r.ok) { await env.DB.prepare("UPDATE dropship_orders SET error = ?, updated_at = ? WHERE id = ?").bind("Automatic refund failed — refund it from Stripe", now, d.id).run(); await alert(env, "Dropship auto-refund failed", [`Transaction: ${d.txn_id}`, `Status: ${r.status}`]); continue; }
-    }
-    await env.DB.prepare("UPDATE dropship_orders SET status = 'refunded', error = ?, updated_at = ? WHERE id = ?").bind(`Not shipped within ${DS_REFUND_DAYS(env)} days — buyer refunded`, now, d.id).run();
-    await dsReleaseHold(env, d.txn_id);
-    await dsNotify(env, owner, "Buyer refunded: order didn't ship", [`Order for: ${d.txn_desc}`, `It didn't ship within ${DS_REFUND_DAYS(env)} days, so the buyer was refunded in full.`, d.cj_order_id ? `Cancel CJ order ${d.cj_order_id} in your CJ account to get your CJ money back.` : "Nothing was paid at CJ."]);
   }
 }
 // A card dispute on a dropship sale: 2 or more in 60 days pauses dropshipping for that seller
