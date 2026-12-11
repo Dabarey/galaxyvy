@@ -31,6 +31,17 @@
 .lp-hero{position:relative;background:radial-gradient(ellipse 90% 60% at 50% -10%,rgba(250,204,21,.16),transparent 70%),var(--surf)}
 .lp-hero>*:not(.gv-sparkles){position:relative;z-index:1}
 @media (prefers-reduced-motion: reduce){.nb.p::after,.hbtn.p::after,.ba::after,.sc-btn::after,.wall-pay-btn::after,.logo-dot,.gv-sparkles i{animation:none}.gv-sparkles i{opacity:.7;transform:none}}
+
+/* ---- Profile pages: Midnight Galaxy theme ---- */
+body[data-view=profile]{--bg:#0b1026;--surf:#121a3a;--s2:#18224a;--s3:#27325e;--ink:#f8fafc;--ink1:#f8fafc;--ink2:#c7d2fe;--ink3:#9aa6d6;--bord:#27325e;--acc:#fbbf24;--ad:#f59e0b;--al:#1e2550;
+  color:#f8fafc;background:radial-gradient(1px 1px at 12% 18%,#fff8 50%,transparent),radial-gradient(1px 1px at 72% 9%,#fff9 50%,transparent),radial-gradient(1.5px 1.5px at 88% 34%,#fde68acc 50%,transparent),radial-gradient(1px 1px at 33% 62%,#fff7 50%,transparent),radial-gradient(1px 1px at 58% 78%,#fff8 50%,transparent),radial-gradient(1.5px 1.5px at 8% 86%,#fde68aaa 50%,transparent),radial-gradient(900px 500px at 85% -10%,#4c1d9566,transparent),radial-gradient(800px 500px at -10% 40%,#1d4ed844,transparent),#0b1026;background-attachment:fixed}
+body[data-view=profile] .nav{background:rgba(11,16,38,.88);border-color:#27325e}
+body[data-view=profile] .nb{color:#f8fafc;border-color:#27325e}
+body[data-view=profile] .nb:hover{background:#18224a}
+body[data-view=profile] input,body[data-view=profile] textarea,body[data-view=profile] select{background:#18224a;color:#f8fafc;border-color:#27325e}
+body[data-view=profile] .sup-btn{background:#f8fafc;color:#0b1026}
+body[data-view=profile] .ig-follow-btn:not(.following),body[data-view=profile] .wall-follow-btn:not(.following),body[data-view=profile] .follow-btn.not-following{background:linear-gradient(135deg,#fde68a,#fbbf24 55%,#f59e0b)!important;color:#1a1200!important;border-color:#fbbf24!important}
+body[data-view=profile] .ig-follow-btn.following{background:#18224a;color:#f8fafc;border-color:#27325e}
 </style>
 <style>
 :root{
@@ -1343,6 +1354,7 @@ function minWd(method, cur) {
 function showView(id) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   g('view-' + id)?.classList.add('active');
+  document.body.setAttribute('data-view', id);  // lets a page have its own theme (profiles: Midnight Galaxy)
 }
 // GalaxyVy logo: back to the start. Logged in = dashboard home; otherwise the landing page.
 // From a profile, checkout or any other address, load the main page so the URL (and refresh) is right too.
