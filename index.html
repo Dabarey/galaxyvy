@@ -327,6 +327,7 @@ tbody tr:hover td{background:var(--bg);}
 .mnic{font-size:1.1rem;}
 .co-ship select{width:100%;padding:.7rem .75rem;border:1px solid var(--bord);border-radius:10px;background:var(--surf,#fff);color:var(--ink1);font:inherit;font-size:.9rem;}
 .ds-steps{margin:.2rem 0 1rem 1.1rem;padding:0;font-size:.84rem;line-height:1.55;color:var(--ink2);}.ds-steps li{margin:.2rem 0;}
+.ds-cjlink{display:inline-flex;align-items:center;gap:.35rem;padding:.6rem 1rem;border-radius:10px;background:var(--al);border:1.5px solid var(--acc);color:var(--acc);font-weight:700;font-size:.84rem;text-decoration:none}.ds-cjlink:hover{filter:brightness(.97)}
 .ds-row{display:flex;gap:.5rem;}.ds-row input{flex:1;min-width:0;}.ds-row .bxs{flex:0 0 auto;width:auto;padding-left:1.1rem;padding-right:1.1rem;}
 .ds-prod{display:flex;gap:.8rem;align-items:center;margin:.9rem 0;}.ds-prod img{width:72px;height:72px;object-fit:cover;border-radius:10px;background:var(--al);flex-shrink:0;}
 .ds-cc{display:flex;flex-wrap:wrap;gap:.35rem;}.ds-cc label{display:inline-flex;align-items:center;gap:.3rem;font-size:.78rem;font-weight:600;border:1px solid var(--bord);border-radius:999px;padding:.3rem .6rem;cursor:pointer;text-transform:none;letter-spacing:0;color:var(--ink1);margin:0;}
@@ -1627,9 +1628,12 @@ async function renderUserDash() {
         <ol class="ds-steps">
           <li>Make a free account at <a href="https://cjdropshipping.com" target="_blank" rel="noopener">cjdropshipping.com</a>.</li>
           <li>Add money to your CJ wallet. CJ takes the product and shipping cost from it for each order.</li>
-          <li>In CJ, open <b>Authorization → API</b> and copy your API key.</li>
-          <li>Paste it below. It's stored encrypted, and only used to place your orders.</li>
+          <li>Open CJ's API page with the button below (sign in to CJ if asked).</li>
+          <li>Click <b>Add API</b>, give it any name (e.g. GalaxyVy), choose type <b>API Key</b>, and press <b>Confirm</b>.</li>
+          <li>Copy the key from the <b>API Key &amp; MCP Token</b> column (it looks like <code>CJ123456@api@…</code>) and paste it below. It's stored encrypted, and only used to place your orders.</li>
         </ol>
+        <a class="ds-cjlink" href="https://www.cjdropshipping.com/myCJ.html#/apikey" target="_blank" rel="noopener">🔑 Open CJ API key page ↗</a>
+        <p class="photo-hint" style="margin:.35rem 0 .9rem">Don't see the API page? In CJ, open <b>Apps</b> and install the free <b>API</b> app first.</p>
         <div class="fg"><label>CJ API key</label><div class="ds-row"><input type="password" id="ds-key" autocomplete="off" placeholder="Paste your CJ API key" maxlength="300"><button type="button" class="bxs" id="ds-kbtn" onclick="dsConnect()">Connect</button></div></div>
         <p class="photo-hint">By connecting, you agree to the dropshipping rules in our <a href="/terms" target="_blank" rel="noopener">Terms (section 12)</a>.</p>
       </div>
