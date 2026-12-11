@@ -1198,6 +1198,15 @@ async function newOrder(env, request, provider) {
   }
   const payer_note = str(b.payer_note, { max: 300, field: "Message" }) || null;
   const ship_json = ship ? JSON.stringify(ship) : null;
+  let option = null;
+  if (item.dropship_vid) {
+    const vs = dsVariants(item);
+    if (vs.length > 1) {
+      option = vs.find((v) => v.vid === String(b.option || ""));
+      if (!option) throw bad("Choose a size / colour first.", "option_required");
+    } else option = vs[0];
+    if (option.out) throw bad(`Sorry, ${option.name || "this option"} is sold out. Choose another.`, "option_sold_out");
+  }
   const order = {
     id: newId(),
     item_id: item.id,
@@ -1211,9 +1220,11 @@ async function newOrder(env, request, provider) {
     ship_json,
     ship_fee_minor: shipFee,
     discount_id: discount?.id || null,
-    discount_minor: discountMinor
+    discount_minor: discountMinor,
+    option_vid: option?.vid || null,
+    option_name: option?.name || null
   };
-  await env.DB.prepare("INSERT INTO orders (id, item_id, owner_id, provider, amount_minor, currency, payer_name, payer_email, payer_note, ship_json, ship_fee_minor, discount_id, discount_minor) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(order.id, order.item_id, order.owner_id, provider, amount, item.currency, payer_name, payer_email, payer_note, ship_json, shipFee, order.discount_id, discountMinor).run();
+  await env.DB.prepare("INSERT INTO orders (id, item_id, owner_id, provider, amount_minor, currency, payer_name, payer_email, payer_note, ship_json, ship_fee_minor, discount_id, discount_minor, option_vid, option_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(order.id, order.item_id, order.owner_id, provider, amount, item.currency, payer_name, payer_email, payer_note, ship_json, shipFee, order.discount_id, discountMinor, order.option_vid, order.option_name).run();
   return { order, item, body: b };
 }
 async function recordPayment(env, ctx, order, p) {
@@ -1256,7 +1267,7 @@ async function recordPayment(env, ctx, order, p) {
       order.id || null,
       p.provider,
       p.providerRef,
-      item?.name || null,
+      item?.name ? (order.option_name ? `${item.name} (${order.option_name})`.slice(0, 200) : item.name) : null,
       payerName.slice(0, 120) || null,
       payerEmail.slice(0, 254) || null,
       order.payer_note || null,
@@ -1288,7 +1299,7 @@ async function recordPayment(env, ctx, order, p) {
   if (txn.id === txnId) {
     await env.DB.prepare("UPDATE items SET stock = stock - 1 WHERE id = ? AND stock IS NOT NULL AND stock > 0").bind(order.item_id).run();
     if (item?.dropship_vid && txn.ship_json) {
-      await env.DB.prepare("INSERT OR IGNORE INTO dropship_orders (id, txn_id, item_id, owner_id, status) VALUES (?,?,?,?, 'pending')").bind(newId(), txn.id, order.item_id, order.owner_id).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO dropship_orders (id, txn_id, item_id, owner_id, status, vid, option_name) VALUES (?,?,?,?, 'pending', ?, ?)").bind(newId(), txn.id, order.item_id, order.owner_id, order.option_vid || item.dropship_vid, order.option_name || null).run();
       ctx.waitUntil(dropshipRun(env).catch((e) => console.error("dropship", e)));
     }
     const method = "Card";
@@ -2383,7 +2394,7 @@ var itemView = (i) => ({
   expired: !!(i.expires_at && new Date(i.expires_at) < /* @__PURE__ */ new Date()),
   image: postImage(i),
   video: i.video && VIDEO_KEY_RE.test(i.video) ? `/api/posts/${i.id}/video` : null,
-  dropship: i.dropship_vid ? { countries: JSON.parse(i.dropship_countries || "[]").map((c) => ({ code: c, name: DS_COUNTRIES[c] || c })), days: i.dropship_days || null } : null,
+  dropship: i.dropship_vid ? { countries: JSON.parse(i.dropship_countries || "[]").map((c) => ({ code: c, name: DS_COUNTRIES[c] || c })), days: i.dropship_days || null, options: dsVariants(i).length > 1 ? dsVariants(i).map((v) => ({ vid: v.vid, name: v.name, out: !!v.out })) : null } : null,
   is_post: !!i.is_post,
   profile_plan: !!i.profile_plan,
   hidden: !!i.hidden,
@@ -2605,6 +2616,8 @@ function cleanStock(v) {
 async function setStock(env, request, id) {
   const u = await requireUser(env, request);
   const b = await readJson(request);
+  if (await env.DB.prepare("SELECT 1 FROM items WHERE id = ? AND dropship_vid IS NOT NULL").bind(String(id).slice(0, 64)).first())
+    throw bad("Stock for CJ products is updated automatically from CJ every day.", "ds_stock_auto");
   const stock = cleanStock(b.stock);
   const r = await env.DB.prepare("UPDATE items SET stock = ? WHERE id = ? AND user_id = ? AND type != 'sub' AND deleted_at IS NULL").bind(stock, String(id).slice(0, 64), u.id).run();
   if (!r.meta.changes) throw notFound("Item not found");
@@ -2620,7 +2633,9 @@ var dropshipOn = (env) => env.DROPSHIP_ENABLED !== "0";
 var DS_HELD_UNTIL = "9999-12-31T00:00:00.000Z";  // seller's money from a dropship sale stays held until CJ gives tracking
 var DS_REFUND_DAYS = (env) => parseFloat(env.DROPSHIP_REFUND_DAYS || "10");
 var DS_COUNTRIES = { US: "United States", GB: "United Kingdom", CA: "Canada", AU: "Australia", NZ: "New Zealand", IE: "Ireland", DE: "Germany", FR: "France", IT: "Italy", ES: "Spain", NL: "Netherlands", BE: "Belgium", SE: "Sweden", DK: "Denmark", NO: "Norway", CH: "Switzerland", AT: "Austria", PL: "Poland", AE: "United Arab Emirates", SA: "Saudi Arabia", SG: "Singapore", MY: "Malaysia", PH: "Philippines", TH: "Thailand", JP: "Japan", IN: "India", LK: "Sri Lanka", ZA: "South Africa", MX: "Mexico", BR: "Brazil" };
-var DS_FEE_KEEP = 0.81;  // what the seller keeps after GalaxyVy's 19%
+var DS_FEE_KEEP = 0.81;
+// The sizes/colours a dropship item offers: [{vid, name, cost, out}] (older items: just their one variant)
+var dsVariants = (i) => { try { const v = JSON.parse(i.dropship_variants || "null"); if (Array.isArray(v) && v.length) return v; } catch {} return i.dropship_vid ? [{ vid: i.dropship_vid, name: "", cost: i.dropship_cost_usd || 0 }] : []; };  // what the seller keeps after GalaxyVy's 19%
 // Brands that are often copied: a dropship product may not use them (counterfeits break card-network and Stripe rules)
 var DS_BLOCKED = /\b(nike|adidas|jordan|yeezy|gucci|louis\s*vuitton|chanel|rolex|cartier|prada|dior|herm[eè]s|balenciaga|versace|burberry|fendi|supreme|ray[\s-]?ban|oakley|disney|marvel|pok[eé]mon|hello\s*kitty|sanrio|labubu|lego|barbie|airpods?|beats\s+by|dyson|stanley\s+(cup|tumbler)|north\s*face|replicas?|counterfeit|1\s*:\s*1\s+(copy|quality)|aaa\s+quality|fake)\b/i;
 // How many dropship sales a seller can take per day: 5 until 10 orders have shipped, then 50
@@ -2809,7 +2824,7 @@ async function dropshipLookup(env, request) {
 function cleanDsCountries(list) {
   const out = [...new Set((Array.isArray(list) ? list : []).map((c) => String(c).toUpperCase()).filter((c) => DS_COUNTRIES[c]))];
   if (!out.length) throw bad("Choose at least one country to ship to.");
-  if (out.length > 10) throw bad("Choose up to 10 countries at a time (CJ only answers one question per second).");
+  if (out.length > 30) throw bad("Choose up to 30 countries.");
   return out;
 }
 // Shipping methods that work for every chosen country, with the highest price and the delivery time range
@@ -2820,7 +2835,8 @@ async function dropshipQuote(env, request) {
   const vid = String(b.vid || "").slice(0, 64);
   if (!vid) throw bad("Choose a variant first.");
   const countries = cleanDsCountries(b.countries);
-  const origins = await cjOrigins(env, u, vid, null);
+  const given = Array.isArray(b.origins) ? b.origins.map((c) => String(c).toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)).slice(0, 3) : [];
+  const origins = given.length ? given : await cjOrigins(env, u, vid, null);
   const per = await Promise.all(countries.map((c) => cjFreightAll(env, u, vid, origins, c)));
   // A method can be offered only if the same carrier from the same warehouse reaches every chosen country
   const byKey = {};
@@ -2833,7 +2849,7 @@ async function dropshipQuote(env, request) {
     methods, origins,
     missing: countries.filter((c, i) => !per[i].opts.length),
     // For each country on its own: does anything reach it, and if not, what CJ said
-    per_country: countries.map((c, i) => ({ code: c, name: DS_COUNTRIES[c], ok: per[i].opts.length > 0, cheapest: per[i].opts.length ? Math.min(...per[i].opts.map((o) => o.price)) : null, reason: per[i].opts.length ? "" : (per[i].msg || "CJ has no shipping to this country for this product") }))
+    per_country: countries.map((c, i) => ({ code: c, name: DS_COUNTRIES[c], ok: per[i].opts.length > 0, opts: per[i].opts, cheapest: per[i].opts.length ? Math.min(...per[i].opts.map((o) => o.price)) : null, reason: per[i].opts.length ? "" : (per[i].msg || "CJ has no shipping to this country for this product") }))
   });
 }
 // Copy the supplier's main photo into our storage so the pay link has its own picture
@@ -2859,35 +2875,41 @@ async function dropshipCreate(env, request) {
   const u = await requireDropship(env, request);
   const b = await readJson(request);
   const p = await cjProduct(env, u, cjRef(b.pid));
-  const v = (p.variants || []).find((x) => x.vid === b.vid);
-  if (!v) throw bad("That variant is no longer available at CJ.");
+  const want = [...new Set((Array.isArray(b.vids) && b.vids.length ? b.vids : [b.vid]).map(String))].slice(0, 100);
+  const chosen = want.map((id) => (p.variants || []).find((x) => x.vid === id)).filter(Boolean);
+  if (!chosen.length || chosen.length !== want.length) throw bad("Some of those options are no longer available at CJ. Find the product again.");
   const name = String(b.name || p.productNameEn || "Product").replace(/\s+/g, " ").trim().slice(0, 100);
   const desc = String(b.description ?? stripHtml(p.description)).slice(0, 500);
-  for (const t of [name, desc, p.productNameEn || "", v.variantNameEn || ""]) {
+  const optName = (v) => String(v.variantKey || v.variantNameEn || v.variantSku || "Option").slice(0, 60);
+  for (const t of [name, desc, p.productNameEn || "", ...chosen.map(optName)]) {
     const m = DS_BLOCKED.exec(t);
     if (m) throw bad(`Brand-name or copy products can't be dropshipped ("${m[0]}"). Choose an unbranded product.`, "ds_blocked_brand");
   }
   const from = /^[A-Z]{2}$/.test(String(b.from || "")) ? b.from : "CN";
   const countries = cleanDsCountries(b.countries);
   const logistic = String(b.logistic || "").slice(0, 50);
-  const quotes = await Promise.all(countries.map((c) => cjFreight(env, u, v.vid, from, c)));
-  const picks = quotes.map((q) => q.find((o) => o.name === logistic));
-  if (!logistic || picks.some((x) => !x)) throw bad("That shipping method doesn't reach every chosen country. Get shipping again.");
-  const cost = Math.round(((+v.variantSellPrice || 0) + Math.max(...picks.map((x) => x.price))) * 100) / 100;
+  // Shipping is checked with the first option (sizes/colours of one product ship the same way)
+  const picks = [];
+  for (const c of countries) picks.push((await cjFreight(env, u, chosen[0].vid, from, c)).find((o) => o.name === logistic));
+  if (!logistic || picks.some((x) => !x)) throw bad("That shipping method doesn't reach every chosen country. Check the countries again.");
+  const ship = Math.max(...picks.map((x) => x.price));
+  const variants = chosen.map((v) => ({ vid: v.vid, name: chosen.length > 1 ? optName(v) : "", cost: Math.round(((+v.variantSellPrice || 0) + ship) * 100) / 100, out: cjVariantStock(v) === 0 }));
+  if (variants.every((v) => v.out)) throw bad("All the chosen options are out of stock at CJ.");
+  const cost = Math.max(...variants.map((v) => v.cost));
   const price = Math.round(Number(b.price) * 100) / 100;
   if (!(price > 0)) throw bad("Enter your selling price.");
-  if (price * DS_FEE_KEEP - cost < 0.5) throw bad(`At $${price.toFixed(2)} you'd keep $${(price * DS_FEE_KEEP).toFixed(2)} after GalaxyVy's fee, but CJ costs $${cost.toFixed(2)}. Raise the price.`, "no_profit");
+  if (price * DS_FEE_KEEP - cost < 0.5) throw bad(`At $${price.toFixed(2)} you'd keep $${(price * DS_FEE_KEEP).toFixed(2)} after GalaxyVy's fee, but CJ costs up to $${cost.toFixed(2)}. Raise the price.`, "no_profit");
   const nums = picks.flatMap((x) => String(x.days || "").split(/[^0-9]+/).filter(Boolean).map(Number));
   const days = nums.length ? `${Math.min(...nums)}–${Math.max(...nums)}` : "";
-  const image_key = await importImage(env, u.id, v.variantImage || p.bigImage || (p.productImageSet || [])[0]);
+  const image_key = await importImage(env, u.id, (chosen.length === 1 && chosen[0].variantImage) || p.bigImage || (p.productImageSet || [])[0]);
   const item = await createItemFor(env, u.id, {
     type: "col", name, description: desc, amount: price, currency: "USD", ship_required: true, image_key,
     note: `Ships from overseas: about ${days ? days + " days" : "1–3 weeks"} after dispatch, with tracking. Import tax may apply. Ships to: ${countries.map((c) => DS_COUNTRIES[c]).join(", ")}.`
   }, "web");
   await env.DB.prepare(
-    `UPDATE items SET dropship_vid = ?, dropship_pid = ?, dropship_logistic = ?, dropship_from = ?, dropship_countries = ?, dropship_days = ?, dropship_cost_usd = ?, dropship_checked_at = ? WHERE id = ?`
-  ).bind(v.vid, p.pid, logistic, from, JSON.stringify(countries), days, cost, nowIso(), item.id).run();
-  await audit(env, u.id, "dropship_item_created", item.id, { pid: p.pid, vid: v.vid, cost, price });
+    `UPDATE items SET dropship_vid = ?, dropship_pid = ?, dropship_logistic = ?, dropship_from = ?, dropship_countries = ?, dropship_days = ?, dropship_cost_usd = ?, dropship_checked_at = ?, dropship_variants = ?, stock = NULL WHERE id = ?`
+  ).bind(variants[0].vid, p.pid, logistic, from, JSON.stringify(countries), days, cost, nowIso(), JSON.stringify(variants), item.id).run();
+  await audit(env, u.id, "dropship_item_created", item.id, { pid: p.pid, options: variants.length, cost, price });
   return json({ ok: true, item: itemView(await env.DB.prepare("SELECT * FROM items WHERE id = ?").bind(item.id).first()) }, 201);
 }
 async function dropshipOrders(env, request) {
@@ -2983,7 +3005,7 @@ async function dropshipRun(env) {
       orderNumber: (`GV-${d.txn_id}` + (d.cj_status === "CANCELLED" ? "-" + Date.now().toString(36) : "")).slice(0, 50), shippingCountryCode: s.country_code, shippingCountry: s.country, shippingProvince: s.region || s.city, shippingCity: s.city,
       shippingAddress: s.line1, shippingAddress2: s.line2 || void 0, shippingZip: s.postal || void 0, shippingPhone: s.phone, shippingCustomerName: s.name,
       logisticName: d.dropship_logistic, fromCountryCode: d.dropship_from || "CN", payType: autoPay ? 2 : 3, platform: "Api",
-      remark: "GalaxyVy order", products: [{ vid: d.dropship_vid, quantity: 1 }]
+      remark: "GalaxyVy order", products: [{ vid: d.vid || d.dropship_vid, quantity: 1 }]
     } });
     if (r.ok && r.data && (r.data.orderId || r.data.orderNumber)) {
       const st = String(r.data.orderStatus || "");
@@ -3054,19 +3076,26 @@ async function dropshipDaily(env) {
     const owner = owners[i.user_id] ||= await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(i.user_id).first();
     const say = (t) => (notes[i.user_id] ||= []).push(t);
     let p; try { p = await cjProduct(env, owner, { pid: i.dropship_pid }); } catch (e) { if (e.code === "cj_auth") continue; say(`${i.name}: not found at CJ any more — marked sold out`); await env.DB.prepare("UPDATE items SET stock = 0 WHERE id = ?").bind(i.id).run(); continue; }
-    const v = (p.variants || []).find((x) => x.vid === i.dropship_vid);
-    if (!v) { say(`${i.name}: option removed at CJ — marked sold out`); await env.DB.prepare("UPDATE items SET stock = 0 WHERE id = ?").bind(i.id).run(); continue; }
-    const stock = cjVariantStock(v);
     const countries = JSON.parse(i.dropship_countries || "[]");
     const quotes = await Promise.all(countries.map((c) => cjFreight(env, owner, i.dropship_vid, i.dropship_from || "CN", c)));
     const ship = quotes.map((q) => q.find((o) => o.name === i.dropship_logistic));
-    const cost = ship.some((x) => !x) ? null : Math.round(((+v.variantSellPrice || 0) + Math.max(...ship.map((x) => x.price))) * 100) / 100;
+    const shipPrice = ship.some((x) => !x) ? null : Math.max(...ship.map((x) => x.price));
     const priceUsd = i.amount_minor / 100;
-    const stmts = [env.DB.prepare("UPDATE items SET dropship_checked_at = ?, dropship_cost_usd = COALESCE(?, dropship_cost_usd) WHERE id = ?").bind(nowIso(), cost, i.id)];
+    // Each size/colour: still at CJ, in stock, and still profitable?
+    const before = dsVariants(i);
+    const after = before.map((ov) => {
+      const v = (p.variants || []).find((x) => x.vid === ov.vid);
+      const cost = v && shipPrice != null ? Math.round(((+v.variantSellPrice || 0) + shipPrice) * 100) / 100 : ov.cost;
+      const out = !v || cjVariantStock(v) === 0 || shipPrice == null || priceUsd * DS_FEE_KEEP - cost < 0.5;
+      return { ...ov, cost, out };
+    });
+    const live = after.filter((v) => !v.out);
+    const cost = live.length ? Math.max(...live.map((v) => v.cost)) : null;
+    const stmts = [env.DB.prepare("UPDATE items SET dropship_checked_at = ?, dropship_cost_usd = COALESCE(?, dropship_cost_usd), dropship_variants = ? WHERE id = ?").bind(nowIso(), cost, JSON.stringify(after), i.id)];
+    after.forEach((v, k) => { if (v.out !== !!before[k].out && after.length > 1) say(`${i.name} (${v.name}): ${v.out ? "unavailable at CJ or no longer profitable — hidden from buyers" : "available again"}`); });
     let why = null;
-    if (stock === 0) why = "out of stock at CJ";
-    else if (cost == null) why = "the shipping method no longer reaches every country";
-    else if (priceUsd * DS_FEE_KEEP - cost < 0.5) why = `CJ cost is now $${cost}, no profit at $${priceUsd}. Raise the price`;
+    if (shipPrice == null) why = "the shipping method no longer reaches every country";
+    else if (!live.length) why = "out of stock at CJ, or CJ's cost is now too high for your price";
     if (why && i.stock !== 0) { stmts.push(env.DB.prepare("UPDATE items SET stock = 0 WHERE id = ?").bind(i.id)); say(`${i.name}: ${why} — marked sold out`); }
     else if (!why && i.stock === 0) { stmts.push(env.DB.prepare("UPDATE items SET stock = NULL WHERE id = ?").bind(i.id)); say(`${i.name}: available again at CJ — back on sale`); }
     await env.DB.batch(stmts);
