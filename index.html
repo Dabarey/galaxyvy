@@ -1796,11 +1796,13 @@ async function renderUserDash() {
           <div class="fg"><label class="ship-toggle"><input type="checkbox" id="nl-pub" checked onchange="nlPubToggle()"><span>🌍 Show on my profile, followers’ feed &amp; Discover</span></label>
             <div class="photo-hint" id="nl-pub-hint">Public — anyone can find and buy it. Turn off for a private link (like an invoice) that only people you send it to can see.</div></div>
           <div class="fg2">
-            <div class="fg"><label>Amount</label><div class="cw"><span class="cf" id="nl-flag">💲</span><input type="number" id="nl-a" placeholder="0.00" min="3" step="0.01" style="padding-left:2.2rem" oninput="nlPreview()"></div></div>
+            <div class="fg" id="nl-a-wrap"><label>Amount</label><div class="cw"><span class="cf" id="nl-flag">💲</span><input type="number" id="nl-a" placeholder="0.00" min="3" step="0.01" style="padding-left:2.2rem" oninput="nlPreview()"></div></div>
             <div class="fg" id="nl-e-wrap" style="display:none"><label>Expires In</label><select id="nl-e"><option value="0">Never</option><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option></select></div>
           </div>
 
-          <div class="fg"><label>Repeat</label><select id="nl-rep" onchange="nlRepToggle()">
+          <div class="fg"><label class="ship-toggle"><input type="checkbox" id="nl-any" onchange="nlAnyToggle()"><span>💸 Let buyers pay any amount</span></label>
+            <div class="photo-hint" id="nl-any-hint" style="display:none">Buyers type how much they want to pay — great for tips, donations, deposits and “pay what you want”.</div></div>
+          <div class="fg" id="nl-rep-wrap"><label>Repeat</label><select id="nl-rep" onchange="nlRepToggle()">
             <option value="ONE">One-time payment</option><option value="WEEKLY">🔁 Every week</option><option value="MONTHLY">🔁 Every month</option><option value="QUARTERLY">🔁 Every 3 months</option><option value="ANNUALLY">🔁 Every year</option>
           </select><div class="photo-hint" id="nl-rep-hint" style="display:none">The buyer is charged automatically until they cancel (they can cancel from their receipt email).</div></div>
           <div class="fg"><label>Currency</label><select id="nl-c" onchange="updateFlag('nl-c','nl-flag');nlPreview()">
@@ -3309,6 +3311,16 @@ async function createSub() {
 }
 
 function nlPublic() { const c = g('nl-pub'); return !c || c.checked; }
+function nlAny() { const c = g('nl-any'); return !!(c && c.checked); }
+// "Pay any amount": no fixed price; one-time only (subscriptions need a fixed price)
+function nlAnyToggle() {
+  const any = nlAny();
+  if (g('nl-a-wrap')) g('nl-a-wrap').style.display = any ? 'none' : '';
+  if (g('nl-any-hint')) g('nl-any-hint').style.display = any ? '' : 'none';
+  if (g('nl-rep-wrap')) g('nl-rep-wrap').style.display = any ? 'none' : '';
+  if (any && g('nl-rep')) { g('nl-rep').value = 'ONE'; nlRepToggle(); }
+  nlPreview();
+}
 function nlRepeat() { const v = gi('nl-rep'); return v && v !== 'ONE' ? v : null; }
 function nlRepToggle() {
   const rec = !!nlRepeat();
@@ -3334,17 +3346,19 @@ async function createLink() {
   const name = gi('nl-n'), amt = parseFloat(gi('nl-a') || '0'), cur = gi('nl-c') || 'USD', note = gi('nl-no');
   const expires_days = parseInt(gi('nl-e') || '0', 10);
   if (!name) { toast('Enter a title for your link', 'er'); g('nl-n')?.focus(); return; }
-  if (!amt || amt < minPay(cur)) { toast('Enter an amount (minimum ' + fmtAmt(minPay(cur), cur) + ')', 'er'); g('nl-a')?.focus(); return; }
-  const pub = nlPublic(), rep = nlRepeat();
+  const any = nlAny();
+  if (!any && (!amt || amt < minPay(cur))) { toast('Enter an amount (minimum ' + fmtAmt(minPay(cur), cur) + ')', 'er'); g('nl-a')?.focus(); return; }
+  const pub = nlPublic(), rep = any ? null : nlRepeat();
   const type = rep ? 'sub' : pub ? 'col' : 'lnk';
   const item = rep
     ? await saveItem('sub', { name, amount: amt, currency: cur, cycle: rep, description: note, private: !pub }, 'nl-btn', 'Save &amp; Get Link', 'nl', 'lnk')
     : pub
-    ? await saveItem('col', { name, amount: amt, currency: cur, description: note }, 'nl-btn', 'Save &amp; Get Link', 'nl', 'lnk')
-    : await saveItem('lnk', { name, amount: amt, currency: cur, note, expires_days }, 'nl-btn', 'Save &amp; Get Link');
+    ? await saveItem('col', { name, amount: any ? 0 : amt, custom_amount: any, currency: cur, description: note }, 'nl-btn', 'Save &amp; Get Link', 'nl', 'lnk')
+    : await saveItem('lnk', { name, amount: any ? 0 : amt, custom_amount: any, currency: cur, note, expires_days }, 'nl-btn', 'Save &amp; Get Link');
   if (!item) return;
   showCreatedLink(rep ? '🔁 Recurring link ready — every ' + cycleWord(rep) + '!' : pub ? 'Link ready — it’s on your profile!' : 'Private payment link ready!', name, coUrl(type, item.id));
   ['nl-n', 'nl-a', 'nl-no', 'nl-stock'].forEach(id => { if (g(id)) g(id).value = ''; });
+  if (g('nl-any') && g('nl-any').checked) { g('nl-any').checked = false; nlAnyToggle(); }
   clearPhoto('nl'); clearShip('nl'); clearFile('nl');
   if (g('nl-pay-box')) g('nl-pay-box').style.display = 'none';
   await loadUserData();
@@ -4864,7 +4878,7 @@ function nsPreview() { feeNote('ns'); }
 
 function nlPreview() {
   feeNote('nl');
-  if (nlRepeat()) { if (g('nl-pay-box')) g('nl-pay-box').style.display = 'none'; return; }
+  if (nlRepeat() || nlAny()) { if (g('nl-pay-box')) g('nl-pay-box').style.display = 'none'; return; }
   _showPreview('nl-pay-box', 'nl-pp-container', 'nl-pay-title',
     (document.getElementById('nl-n') || {}).value || '',
     (document.getElementById('nl-a') || {}).value || '',
