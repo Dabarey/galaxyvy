@@ -2683,7 +2683,18 @@ async function cjToken(env, owner, fresh = false) {
   await env.DB.prepare("UPDATE users SET cj_token = ?, cj_token_exp = ? WHERE id = ?").bind(r.token, r.exp, owner.id).run();
   return r.token;
 }
-async function cj(env, owner, path, { method = "GET", body, query } = {}, retry = true) {
+// CJ allows about 1 request per second per account: queue each seller's calls ~1.1s apart
+// (time slots, not shared promises: a promise from one request can't be awaited by another)
+var _cjNext = new Map();
+function cjTurn(id) {
+  const now = Date.now(), at = Math.max(now, _cjNext.get(id) || 0);
+  _cjNext.set(id, at + 1100);
+  if (_cjNext.size > 500) for (const [k, t] of _cjNext) if (t < now) _cjNext.delete(k);
+  return at > now ? new Promise((r) => setTimeout(r, at - now)) : Promise.resolve();
+}
+var cjTooFast = (res, j) => res?.status === 429 || /QPS|too many requests/i.test(String(j?.message || ""));
+async function cj(env, owner, path, { method = "GET", body, query } = {}, retry = true, busy = 0) {
+  await cjTurn(owner?.id || "_");
   let tok;
   try { tok = await cjToken(env, owner); } catch (e) { return { ok: false, message: e.message, auth: true }; }
   const url = new URL(CJ_BASE(env) + path);
@@ -2693,7 +2704,8 @@ async function cj(env, owner, path, { method = "GET", body, query } = {}, retry 
     res = await fetch(url.toString(), { method, headers: { "CJ-Access-Token": tok, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : void 0 });
     j = await res.json().catch(() => ({}));
   } catch (e) { return { ok: false, message: "CJ could not be reached: " + String(e?.message || e).slice(0, 100) }; }
-  if (retry && (res.status === 401 || [1600001, 1600003].includes(j?.code))) { owner.cj_token = null; return cj(env, owner, path, { method, body, query }, false); }
+  if (retry && (res.status === 401 || [1600001, 1600003].includes(j?.code))) { owner.cj_token = null; return cj(env, owner, path, { method, body, query }, false, busy); }
+  if (cjTooFast(res, j) && busy < 3) { await new Promise((r) => setTimeout(r, 1300)); return cj(env, owner, path, { method, body, query }, retry, busy + 1); }
   return { ok: res.ok && (j.result === true || j.code === 200), code: j.code, message: j.message || `HTTP ${res.status}`, data: j.data };
 }
 function cjRef(raw) {
@@ -2746,7 +2758,7 @@ async function cjOrigins(env, owner, vid, variant) {
   const r = await cj(env, owner, "/product/stock/queryByVid", { query: { vid } });
   if (r.ok && Array.isArray(r.data)) for (const x of r.data) add(x.countryCode || x.areaEn, x.totalInventoryNum ?? x.storageNum ?? x.totalInventory);
   if (!out.includes("CN")) out.push("CN");
-  return out.slice(0, 4);
+  return out.slice(0, 3);
 }
 // All shipping options to one country, from every warehouse that has the variant
 async function cjFreightAll(env, owner, vid, origins, country) {
@@ -2797,7 +2809,7 @@ async function dropshipLookup(env, request) {
 function cleanDsCountries(list) {
   const out = [...new Set((Array.isArray(list) ? list : []).map((c) => String(c).toUpperCase()).filter((c) => DS_COUNTRIES[c]))];
   if (!out.length) throw bad("Choose at least one country to ship to.");
-  if (out.length > 15) throw bad("Choose up to 15 countries.");
+  if (out.length > 10) throw bad("Choose up to 10 countries at a time (CJ only answers one question per second).");
   return out;
 }
 // Shipping methods that work for every chosen country, with the highest price and the delivery time range

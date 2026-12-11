@@ -4565,7 +4565,8 @@ function dsCountries() { return [...document.querySelectorAll('#ds-cc input:chec
 async function dsQuote() {
   const v = dsVariant(); if (!v) return;
   const countries = dsCountries(); if (!countries.length) { toast('Choose at least one country', 'er'); return; }
-  const b = g('ds-qbtn'); b.disabled = true; b.textContent = 'Checking shipping…';
+  if (countries.length > 10) { toast('Choose up to 10 countries at a time', 'er'); return; }
+  const b = g('ds-qbtn'); b.disabled = true; b.textContent = `Checking shipping… (about ${Math.ceil(countries.length * 2.4) + 2} seconds)`;
   try {
     const q = await api('POST', '/api/dropship/quote', { vid: v.vid, countries });
     const status = (q.per_country || []).map(c => c.ok ? `✅ ${esc(c.name)}` : `❌ ${esc(c.name)} — ${esc(c.reason)}`).join('<br>');
