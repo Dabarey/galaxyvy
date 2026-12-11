@@ -920,6 +920,29 @@ select option{background:#120a24;color:#fff}
 .cc .cacts .bxs{padding:.62rem .4rem;font-size:.8rem;border-radius:10px;background:rgba(255,255,255,.05);color:var(--ink)}
 .cc .cacts .bxs.bl{grid-column:1/-1;padding:.8rem;font-size:.92rem;border-radius:12px}
 .cc .cacts .bxs.rd{grid-column:1/-1;background:transparent!important;border:none!important;color:#f87171!important;font-weight:700;padding:.35rem}
+/* Phones: compact link cards so about 4 fit on one screen */
+@media (max-width:600px){
+  .cg{gap:.55rem}
+  .cc{padding:.7rem .8rem!important;border-radius:14px}
+  .cc .cbdg{margin-bottom:.3rem;font-size:.56rem;padding:.1rem .4rem}
+  .cc .cn{font-size:.88rem;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:4.8rem}
+  .cc .ca{position:absolute;top:.62rem;right:.8rem;margin:0;font-size:.95rem;max-width:45%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cc .cd,.cc>.cm{display:none}
+  .cc .txn-sub{font-size:.66rem;margin-bottom:.2rem!important}
+  .cc .lb{margin-top:.4rem;padding:.22rem .3rem .22rem .5rem;border-radius:8px}
+  .cc .lb input{font-size:.64rem}
+  .cc .lb button{padding:.2rem .5rem;font-size:.62rem}
+  .cc .cacts{display:flex!important;gap:.3rem;margin-top:.45rem!important}
+  .cc .cacts .bxs{flex:1 1 0;min-width:0;padding:.42rem .2rem;font-size:.66rem;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cc .cacts .bxs.bl{flex:2.2 1 0;padding:.42rem .3rem;font-size:.7rem;border-radius:8px}
+  .cc .cacts .bxs.rd{flex:0 0 auto;padding:.42rem .35rem;font-size:.66rem}
+  .cc .cacts .bxs[data-act="embed"]{flex:0 0 2.1rem;font-size:0}
+  .cc .cacts .bxs[data-act="embed"]::before{content:"🌐";font-size:.85rem}
+  .cc .cbdg.bbl{display:none}
+  .cc .cbdg{margin-bottom:.2rem}
+  #p-cols .ps,#p-lnks .ps,#p-subs .ps{display:none}
+  #p-cols .pt,#p-lnks .pt,#p-subs .pt{font-size:1.15rem;margin-bottom:.5rem}
+}
 @media (prefers-reduced-motion: reduce){*{animation:none!important}}
 </style>
 </head>
