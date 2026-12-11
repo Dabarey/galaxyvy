@@ -3818,7 +3818,7 @@ async function initCheckout(type, id) {
            </div>`
         : `<div class="price">${fmtAmt(+item.amount + (item.ship_required ? +item.ship_fee : 0), cur)}${isSub ? `<span style="font-size:.9rem;font-weight:600;opacity:.7"> / ${esc(cycle.replace('ly', '').replace('annual', 'year'))}</span>` : ''}</div>`}
       ${item.has_file ? '<div class="co-dl">📎 Instant download after payment</div>' : ''}
-      ${item.ship_required ? `<div class="co-breakdown">📦 ${isCustomAmt ? 'Plus ' : (fmtAmt(item.amount, cur) + ' + ')}${+item.ship_fee > 0 ? fmtAmt(item.ship_fee, cur) + ' shipping' : 'free shipping'}</div>` : ''}
+      ${item.dropship ? `<div class="co-breakdown">🚚 Delivery included · tracked shipping</div>` : item.ship_required ? `<div class="co-breakdown">📦 ${isCustomAmt ? 'Plus ' : (fmtAmt(item.amount, cur) + ' + ')}${+item.ship_fee > 0 ? fmtAmt(item.ship_fee, cur) + ' shipping' : 'free shipping'}</div>` : ''}
       ${isSub ? `<div class="desc">Charged ${esc(cycle)} until you cancel. You can cancel any time from your receipt email.</div>` : ''}
       ${item.description ? `<div class="desc">${esc(item.description)}</div>` : ''}
       ${item.note ? `<div class="desc">${esc(item.note)}</div>` : ''}
