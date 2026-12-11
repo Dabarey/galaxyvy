@@ -4008,7 +4008,7 @@ function coCardInit() {
 // ── Apple Pay / Google Pay (Stripe Express Checkout). Wallets pay with a card, so the same intent and checks are used.
 function coTotalMinor() {
   const it = coCtx.item, cur = it.currency;
-  let a = +it.amount || 0;
+  let a = (+it.amount || 0) * (it.dropship ? (+(gi('co-qty') || 1) || 1) : 1);
   if (coCtx.discount && !it.custom_amount) a -= isZD(cur) ? Math.round(a * coCtx.discount.percent / 100) : Math.round(a * coCtx.discount.percent) / 100;
   if (it.ship_required) a += +it.ship_fee || 0;
   return isZD(cur) ? Math.round(a) : Math.round(a * 100);
@@ -4022,7 +4022,7 @@ function coWalletInit() {
   const elements = stripe.elements({ mode: isSub ? 'subscription' : 'payment', amount: Math.max(coTotalMinor(), minMinor), currency: cur.toLowerCase(), paymentMethodTypes: ['card'] });
   const ece = elements.create('expressCheckout', {
     buttonHeight: 48,
-    paymentMethods: { applePay: 'auto', googlePay: 'auto', link: 'never', paypal: 'never', amazonPay: 'never', klarna: 'never' },
+    paymentMethods: { applePay: 'auto', googlePay: 'always', link: 'never', paypal: 'never', amazonPay: 'never', klarna: 'never' },
     layout: { maxColumns: 2, maxRows: 1 }
   });
   ece.mount(box);
