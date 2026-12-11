@@ -2698,10 +2698,21 @@ async function cj(env, owner, path, { method = "GET", body, query } = {}, retry 
 }
 function cjRef(raw) {
   const s = String(raw || "").trim();
+  // Any CJ product link: desktop (…-p-<id>.html), phone (m.cjdropshipping.com/product/details/<id>), app share links, ?pid=
   const m = /-p-([0-9A-Za-z-]{8,64})\.html/i.exec(s);
   if (m) return { pid: m[1] };
-  const q = /[?&](?:pid|id)=([0-9A-Za-z-]{8,64})/i.exec(s);
+  const q = /[?&#](?:pid|id|productId|product_id)=([0-9A-Za-z-]{8,64})/i.exec(s);
   if (q) return { pid: q[1] };
+  if (/^https?:\/\//i.test(s)) {
+    let u; try { u = new URL(s); } catch { u = null; }
+    if (u && /(^|\.)cjdropshipping\.(com|cn)$/i.test(u.hostname)) {
+      const d = /\/(?:product\/)?details?\/([0-9A-Za-z-]{8,64})/i.exec(u.pathname + u.hash);
+      if (d) return { pid: d[1] };
+      const segs = (u.pathname + "/" + u.hash.replace(/^#\/?/, "")).split(/[/?#]/).filter((x) => /^[0-9A-Za-z-]{8,64}$/.test(x) && /\d/.test(x));
+      if (segs.length) return { pid: segs[segs.length - 1] };
+    }
+    throw bad("That doesn't look like a CJdropshipping product link. Open the product on CJ and copy its link.");
+  }
   if (/^CJ[A-Z0-9]{4,30}$/i.test(s)) return { productSku: s.toUpperCase() };
   if (/^[0-9A-Za-z-]{8,64}$/.test(s)) return { pid: s };
   throw bad("Paste a CJdropshipping product link, product ID, or SKU (starts with CJ).");
