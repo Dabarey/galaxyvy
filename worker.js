@@ -1168,6 +1168,11 @@ async function newOrder(env, request, provider) {
   if (item.stock != null && item.stock <= 0) throw bad("Sorry, this is sold out.", "sold_out");
   let itemAmount = priceFor(env, item, b.amount);
   if (itemAmount <= 0) throw bad("Invalid amount");
+  // Dropship items can be bought several at once (one CJ order, one parcel); the price already includes delivery per item
+  const quantity = item.dropship_vid ? Math.round(Number(b.quantity) || 1) : 1;
+  if (!(quantity >= 1 && quantity <= DS_MAX_QTY)) throw bad(`Choose a quantity from 1 to ${DS_MAX_QTY}.`);
+  itemAmount *= quantity;
+  if (itemAmount > maxPaymentMinor(env, item.currency)) throw bad("That's more than the maximum for one payment. Choose fewer.");
   let discount = null, discountMinor = 0;
   if (b.discount_code && !item.custom_amount) {
     discount = await findCode(env, item.user_id, b.discount_code);
@@ -1222,9 +1227,10 @@ async function newOrder(env, request, provider) {
     discount_id: discount?.id || null,
     discount_minor: discountMinor,
     option_vid: option?.vid || null,
-    option_name: option?.name || null
+    option_name: option?.name || null,
+    quantity
   };
-  await env.DB.prepare("INSERT INTO orders (id, item_id, owner_id, provider, amount_minor, currency, payer_name, payer_email, payer_note, ship_json, ship_fee_minor, discount_id, discount_minor, option_vid, option_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(order.id, order.item_id, order.owner_id, provider, amount, item.currency, payer_name, payer_email, payer_note, ship_json, shipFee, order.discount_id, discountMinor, order.option_vid, order.option_name).run();
+  await env.DB.prepare("INSERT INTO orders (id, item_id, owner_id, provider, amount_minor, currency, payer_name, payer_email, payer_note, ship_json, ship_fee_minor, discount_id, discount_minor, option_vid, option_name, quantity) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(order.id, order.item_id, order.owner_id, provider, amount, item.currency, payer_name, payer_email, payer_note, ship_json, shipFee, order.discount_id, discountMinor, order.option_vid, order.option_name, order.quantity).run();
   return { order, item, body: b };
 }
 async function recordPayment(env, ctx, order, p) {
@@ -1267,7 +1273,7 @@ async function recordPayment(env, ctx, order, p) {
       order.id || null,
       p.provider,
       p.providerRef,
-      item?.name ? (order.option_name ? `${item.name} (${order.option_name})`.slice(0, 200) : item.name) : null,
+      item?.name ? `${item.name}${order.option_name ? ` (${order.option_name})` : ""}${(order.quantity || 1) > 1 ? ` \u00D7${order.quantity}` : ""}`.slice(0, 200) : null,
       payerName.slice(0, 120) || null,
       payerEmail.slice(0, 254) || null,
       order.payer_note || null,
@@ -1299,7 +1305,7 @@ async function recordPayment(env, ctx, order, p) {
   if (txn.id === txnId) {
     await env.DB.prepare("UPDATE items SET stock = stock - 1 WHERE id = ? AND stock IS NOT NULL AND stock > 0").bind(order.item_id).run();
     if (item?.dropship_vid && txn.ship_json) {
-      await env.DB.prepare("INSERT OR IGNORE INTO dropship_orders (id, txn_id, item_id, owner_id, status, vid, option_name) VALUES (?,?,?,?, 'pending', ?, ?)").bind(newId(), txn.id, order.item_id, order.owner_id, order.option_vid || item.dropship_vid, order.option_name || null).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO dropship_orders (id, txn_id, item_id, owner_id, status, vid, option_name, quantity) VALUES (?,?,?,?, 'pending', ?, ?, ?)").bind(newId(), txn.id, order.item_id, order.owner_id, order.option_vid || item.dropship_vid, order.option_name || null, order.quantity || 1).run();
       ctx.waitUntil(dropshipRun(env).catch((e) => console.error("dropship", e)));
     }
     const method = "Card";
@@ -2394,7 +2400,7 @@ var itemView = (i) => ({
   expired: !!(i.expires_at && new Date(i.expires_at) < /* @__PURE__ */ new Date()),
   image: postImage(i),
   video: i.video && VIDEO_KEY_RE.test(i.video) ? `/api/posts/${i.id}/video` : null,
-  dropship: i.dropship_vid ? { countries: JSON.parse(i.dropship_countries || "[]").map((c) => ({ code: c, name: DS_COUNTRIES[c] || c })), days: i.dropship_days || null, options: dsVariants(i).length > 1 ? dsVariants(i).map((v) => ({ vid: v.vid, name: v.name, out: !!v.out })) : null } : null,
+  dropship: i.dropship_vid ? { countries: JSON.parse(i.dropship_countries || "[]").map((c) => ({ code: c, name: DS_COUNTRIES[c] || c })), days: i.dropship_days || null, options: dsVariants(i).length > 1 ? dsVariants(i).map((v) => ({ vid: v.vid, name: v.name, out: !!v.out })) : null, max_qty: DS_MAX_QTY } : null,
   is_post: !!i.is_post,
   profile_plan: !!i.profile_plan,
   hidden: !!i.hidden,
@@ -2634,6 +2640,7 @@ var DS_HELD_UNTIL = "9999-12-31T00:00:00.000Z";  // seller's money from a dropsh
 var DS_REFUND_DAYS = (env) => parseFloat(env.DROPSHIP_REFUND_DAYS || "10");
 var DS_COUNTRIES = { US: "United States", GB: "United Kingdom", CA: "Canada", AU: "Australia", NZ: "New Zealand", IE: "Ireland", DE: "Germany", FR: "France", IT: "Italy", ES: "Spain", NL: "Netherlands", BE: "Belgium", SE: "Sweden", DK: "Denmark", NO: "Norway", CH: "Switzerland", AT: "Austria", PL: "Poland", AE: "United Arab Emirates", SA: "Saudi Arabia", SG: "Singapore", MY: "Malaysia", PH: "Philippines", TH: "Thailand", JP: "Japan", IN: "India", LK: "Sri Lanka", ZA: "South Africa", MX: "Mexico", BR: "Brazil" };
 var DS_FEE_KEEP = 0.81;
+var DS_MAX_QTY = 5;
 // The sizes/colours a dropship item offers: [{vid, name, cost, out}] (older items: just their one variant)
 var dsVariants = (i) => { try { const v = JSON.parse(i.dropship_variants || "null"); if (Array.isArray(v) && v.length) return v; } catch {} return i.dropship_vid ? [{ vid: i.dropship_vid, name: "", cost: i.dropship_cost_usd || 0 }] : []; };  // what the seller keeps after GalaxyVy's 19%
 // Brands that are often copied: a dropship product may not use them (counterfeits break card-network and Stripe rules)
@@ -2991,7 +2998,7 @@ async function dropshipRun(env) {
     }
     const cap = +owner.cj_daily_cap || 200;
     const spent = await env.DB.prepare("SELECT COALESCE(SUM(cost_usd),0) AS s FROM dropship_orders WHERE owner_id = ? AND cost_usd IS NOT NULL AND status IN ('placed','shipped','unpaid') AND created_at >= ?").bind(d.owner_id, now.slice(0, 10)).first();
-    if (spent.s + (d.dropship_cost_usd || 0) > cap) {
+    if (spent.s + (d.dropship_cost_usd || 0) * (d.quantity || 1) > cap) {
       await env.DB.prepare("UPDATE dropship_orders SET status = 'held', error = ?, updated_at = ? WHERE id = ?").bind(`Your daily CJ spending limit of $${cap} was reached`, now, d.id).run();
       await dsNotify(env, owner, "Order on hold: daily limit reached", [`Order for: ${d.txn_desc}`, `Today's CJ spending would pass your $${cap} limit.`, "Press Retry on the order to send it anyway, or raise the limit."]);
       continue;
@@ -3005,12 +3012,12 @@ async function dropshipRun(env) {
       orderNumber: (`GV-${d.txn_id}` + (d.cj_status === "CANCELLED" ? "-" + Date.now().toString(36) : "")).slice(0, 50), shippingCountryCode: s.country_code, shippingCountry: s.country, shippingProvince: s.region || s.city, shippingCity: s.city,
       shippingAddress: s.line1, shippingAddress2: s.line2 || void 0, shippingZip: s.postal || void 0, shippingPhone: s.phone, shippingCustomerName: s.name,
       logisticName: d.dropship_logistic, fromCountryCode: d.dropship_from || "CN", payType: autoPay ? 2 : 3, platform: "Api",
-      remark: "GalaxyVy order", products: [{ vid: d.vid || d.dropship_vid, quantity: 1 }]
+      remark: "GalaxyVy order", products: [{ vid: d.vid || d.dropship_vid, quantity: d.quantity || 1 }]
     } });
     if (r.ok && r.data && (r.data.orderId || r.data.orderNumber)) {
       const st = String(r.data.orderStatus || "");
       const unpaid = autoPay ? ["UNPAID", "CREATED", "IN_CART"].includes(st) : true;
-      const cost = +(r.data.actualPayment ?? r.data.orderAmount) || d.dropship_cost_usd || null;
+      const cost = +(r.data.actualPayment ?? r.data.orderAmount) || (d.dropship_cost_usd ? d.dropship_cost_usd * (d.quantity || 1) : null);
       await env.DB.prepare("UPDATE dropship_orders SET status = ?, cj_order_id = ?, cj_status = ?, cost_usd = ?, error = NULL, attempts = attempts + 1, updated_at = ? WHERE id = ? AND status = 'sending'")
         .bind(unpaid ? "unpaid" : "placed", String(r.data.orderId || r.data.orderNumber), st || null, cost, now, d.id).run();
       if (unpaid) await dsNotify(env, owner, "Pay this order at CJ", [`Order for: ${d.txn_desc}`, `CJ order: ${r.data.orderId || r.data.orderNumber}`, autoPay ? "Your CJ wallet was too low to pay it. Top up your CJ wallet and pay this order in your CJ account (My Orders). GalaxyVy checks every hour and sends tracking to the buyer once it ships." : "Auto-pay is off: pay this order in your CJ account.", `If it doesn't ship within ${DS_REFUND_DAYS(env)} days of the sale, the buyer is refunded automatically.`]);

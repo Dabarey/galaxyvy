@@ -325,6 +325,7 @@ tbody tr:hover td{background:var(--bg);}
 .mnb{display:flex;flex-direction:column;align-items:center;gap:2px;padding:.32rem .35rem;border:none;background:none;font-size:.56rem;font-weight:600;color:var(--ink3);cursor:pointer;min-width:45px;transition:color .14s;}
 .mnb.active{color:var(--acc);}
 .mnic{font-size:1.1rem;}
+.co-qty-note{font-size:.76rem;color:var(--ink3);margin:-.1rem 0 .4rem}
 .co-opt{width:100%;padding:.7rem .75rem;border:1px solid var(--bord);border-radius:10px;background:var(--surf,#fff);color:var(--ink1);font:inherit;font-size:.9rem;margin-bottom:.4rem}
 .co-ship select{width:100%;padding:.7rem .75rem;border:1px solid var(--bord);border-radius:10px;background:var(--surf,#fff);color:var(--ink1);font:inherit;font-size:.9rem;}
 .ds-steps{margin:.2rem 0 1rem 1.1rem;padding:0;font-size:.84rem;line-height:1.55;color:var(--ink2);}.ds-steps li{margin:.2rem 0;}
@@ -2655,6 +2656,17 @@ async function createCode() {
   loadCodes();
 }
 
+// ── Payment page: price shown in the header (quantity × price, minus any discount); returns the discount amount
+function coRenderPrice() {
+  const it = coCtx && coCtx.item; if (!it || it.custom_amount) return 0;
+  const cur = it.currency, qty = +(gi('co-qty') || 1) || 1, d = coCtx.discount;
+  const gross = it.amount * qty, ship = it.ship_required ? +it.ship_fee : 0;
+  const off = d ? (isZD(cur) ? Math.round(gross * d.percent / 100) : Math.round(gross * d.percent) / 100) : 0;
+  const pe = document.querySelector('#co-card .co-hd .price');
+  if (pe) pe.innerHTML = (off ? '<span class="co-old">' + esc(fmtAmt(gross + ship, cur)) + '</span>' : '') + esc(fmtAmt(gross - off + ship, cur)) + (qty > 1 ? '<span style="font-size:.85rem;font-weight:600;opacity:.75">&nbsp;for ' + qty + ' items</span>' : '');
+  if (g('co-qty-note')) g('co-qty-note').hidden = qty < 2;
+  return off;
+}
 // ── Payment page: discount code
 function showDiscount() {
   const row = g('co-dc-row'); if (!row) return;
@@ -2670,10 +2682,7 @@ async function applyDiscount() {
   catch (e) { btn.disabled = false; g('co-dc-msg').innerHTML = '<div class="dc-ok" style="color:var(--red)">' + esc(e.message) + '</div>'; return; }
   coCtx.discount = d;
   const it = coCtx.item, cur = it.currency;
-  const off = isZD(cur) ? Math.round(it.amount * d.percent / 100) : Math.round(it.amount * d.percent) / 100;
-  const ship = it.ship_required ? +it.ship_fee : 0;
-  const pe = document.querySelector('#co-card .co-hd .price');
-  if (pe) pe.innerHTML = '<span class="co-old">' + esc(fmtAmt(it.amount + ship, cur)) + '</span>' + esc(fmtAmt(it.amount - off + ship, cur));
+  const off = coRenderPrice();
   g('co-dc-row').innerHTML = '<div class="dc-ok">🏷️ ' + esc(d.code) + ' applied — ' + d.percent + '% off (−' + esc(fmtAmt(off, cur)) + ')</div>';
   toast('Discount applied ✓', 'ok');
 }
@@ -3818,7 +3827,7 @@ async function initCheckout(type, id) {
            </div>`
         : `<div class="price">${fmtAmt(+item.amount + (item.ship_required ? +item.ship_fee : 0), cur)}${isSub ? `<span style="font-size:.9rem;font-weight:600;opacity:.7"> / ${esc(cycle.replace('ly', '').replace('annual', 'year'))}</span>` : ''}</div>`}
       ${item.has_file ? '<div class="co-dl">📎 Instant download after payment</div>' : ''}
-      ${item.dropship ? `<div class="co-breakdown">🚚 Delivery included · tracked shipping</div>` : item.ship_required ? `<div class="co-breakdown">📦 ${isCustomAmt ? 'Plus ' : (fmtAmt(item.amount, cur) + ' + ')}${+item.ship_fee > 0 ? fmtAmt(item.ship_fee, cur) + ' shipping' : 'free shipping'}</div>` : ''}
+      ${item.ship_required ? `<div class="co-breakdown">📦 ${isCustomAmt ? 'Plus ' : (fmtAmt(item.amount, cur) + ' + ')}${+item.ship_fee > 0 ? fmtAmt(item.ship_fee, cur) + ' shipping' : 'free shipping'}</div>` : ''}
       ${isSub ? `<div class="desc">Charged ${esc(cycle)} until you cancel. You can cancel any time from your receipt email.</div>` : ''}
       ${item.description ? `<div class="desc">${esc(item.description)}</div>` : ''}
       ${item.note ? `<div class="desc">${esc(item.note)}</div>` : ''}
@@ -3834,6 +3843,9 @@ async function initCheckout(type, id) {
           <input type="email" id="co-email" placeholder="Email for your receipt" autocomplete="email" required>
           ${item.dropship && item.dropship.options ? `<label class="co-lbl" for="co-opt" style="margin-top:.35rem">Choose size / colour</label>
           <select id="co-opt" class="co-opt"><option value="">Choose…</option>${item.dropship.options.map(o => `<option value="${esc(o.vid)}"${o.out ? ' disabled' : ''}>${esc(o.name)}${o.out ? ' — sold out' : ''}</option>`).join('')}</select>` : ''}
+          ${item.dropship ? `<label class="co-lbl" for="co-qty" style="margin-top:.35rem">Quantity</label>
+          <select id="co-qty" class="co-opt" onchange="coRenderPrice()">${Array.from({ length: item.dropship.max_qty || 5 }, (_, k) => `<option value="${k + 1}">${k + 1}</option>`).join('')}</select>
+          <div class="co-qty-note" id="co-qty-note" hidden>Sent together in one parcel.</div>` : ''}
           ${item.ship_required ? `<label class="co-lbl" style="margin-top:.35rem">📦 Delivery address</label>
           <div class="co-ship">
             <input type="tel" id="co-s-phone" placeholder="Phone number" autocomplete="tel" maxlength="40">
@@ -3934,6 +3946,7 @@ function coPayer(emailRequired) {
       if (!opt) { toast('Choose a size / colour', 'er'); g('co-opt')?.focus(); return null; }
       out.option = opt;
     }
+    if (coCtx.item.dropship) out.quantity = +(gi('co-qty') || 1) || 1;
   }
   return out;
 }
