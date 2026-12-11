@@ -900,6 +900,26 @@ select option{background:#120a24;color:#fff}
 /* placeholder colours for items without a photo: aurora shades */
 .gr0{background:linear-gradient(135deg,#3b0764,#a21caf)!important}.gr1{background:linear-gradient(135deg,#701a75,#6d28d9)!important}
 .gr2{background:linear-gradient(135deg,#1e1b4b,#5b21b6)!important}.gr3{background:linear-gradient(135deg,#2e1065,#9d174d)!important}.gr4{background:linear-gradient(135deg,#0f0720,#4c1d95)!important}
+/* Link cards: shiny gold border; their Pay / Open checkout button is gold too */
+.cc{border:1.5px solid transparent!important;border-radius:18px;
+  background:linear-gradient(rgba(16,9,30,.94),rgba(16,9,30,.94)) padding-box,
+    linear-gradient(115deg,#6b4a0c 0%,#d4a937 18%,#fff1b8 30%,#c99a2e 42%,#7a5512 55%,#e8c458 72%,#fff6cc 82%,#a9781c 100%) border-box!important;
+  background-size:100% 100%,250% 250%!important;animation:gv-goldborder 6s linear infinite;
+  box-shadow:0 0 0 1px rgba(250,204,21,.06),0 0 22px rgba(234,179,8,.16),0 10px 30px rgba(0,0,0,.35)!important}
+.cc:hover{box-shadow:0 0 0 1px rgba(250,204,21,.12),0 0 30px rgba(234,179,8,.28),0 12px 34px rgba(0,0,0,.4)!important}
+.cc .cct{display:none}
+@keyframes gv-goldborder{0%{background-position:0 0,0% 50%}100%{background-position:0 0,250% 50%}}
+.cc .cacts .bxs.bl{position:relative;overflow:hidden;isolation:isolate;border:none!important;color:#2a1a00!important;font-weight:800;
+  background:linear-gradient(100deg,#9a6b12 0%,#d9ad3c 30%,#f6dc83 55%,#c99a2e 80%,#a2741a 100%)!important;box-shadow:0 6px 18px rgba(234,179,8,.28)}
+.cc .cacts .bxs.bl::after{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.55) 50%,transparent 65%);background-size:250% 100%;animation:gv-goldshine 3.5s ease-in-out infinite}
+@keyframes gv-goldshine{0%,50%{background-position:150% 0}100%{background-position:-100% 0}}
+.cc .cacts .bxs.bl:hover{filter:brightness(1.07)}
+/* Card buttons: big gold button on top, Share · QR · Website below, Delete as a quiet text link */
+.cc .cacts{display:grid!important;grid-template-columns:repeat(3,1fr);gap:.5rem}
+.cc .cacts .bxs{padding:.62rem .4rem;font-size:.8rem;border-radius:10px;background:rgba(255,255,255,.05);color:var(--ink)}
+.cc .cacts .bxs.bl{grid-column:1/-1;padding:.8rem;font-size:.92rem;border-radius:12px}
+.cc .cacts .bxs.rd{grid-column:1/-1;background:transparent!important;border:none!important;color:#f87171!important;font-weight:700;padding:.35rem}
 @media (prefers-reduced-motion: reduce){*{animation:none!important}}
 </style>
 </head>
