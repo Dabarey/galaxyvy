@@ -3853,7 +3853,7 @@ async function initCheckout(type, id) {
             <input type="text" id="co-s-line2" placeholder="Apartment, suite, etc. (optional)" autocomplete="address-line2" maxlength="200">
             <div class="co-ship-2"><input type="text" id="co-s-city" placeholder="City" autocomplete="address-level2" maxlength="100"><input type="text" id="co-s-postal" placeholder="Postal code" autocomplete="postal-code" maxlength="30"></div>
             <div class="co-ship-2"><input type="text" id="co-s-region" placeholder="State / Province${item.dropship ? '' : ' (optional)'}" autocomplete="address-level1" maxlength="100">${item.dropship ? `<select id="co-s-country" autocomplete="country" aria-label="Country"><option value="">Country</option>${item.dropship.countries.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('')}</select>` : '<input type="text" id="co-s-country" placeholder="Country" autocomplete="country-name" maxlength="80">'}</div>
-            ${item.dropship ? `<p class="co-ship-note">🚚 Ships from overseas · ${item.dropship.days ? `about ${esc(item.dropship.days)} days` : `1–3 weeks`} · tracking emailed when it ships · import tax may apply</p>` : ''}
+            ${item.dropship ? `<p class="co-ship-note">🚚 Ships from overseas · ${item.dropship.days ? `about ${esc(item.dropship.days)} days` : `1–3 weeks`} · tracking emailed when it ships</p>` : ''}
           </div>` : ''}
           ${isSub ? '' : `<textarea id="co-note" maxlength="300" placeholder="Message to ${esc(business)} (optional) — e.g. order number, size, delivery details"></textarea>`}
         </div>

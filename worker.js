@@ -2911,7 +2911,7 @@ async function dropshipCreate(env, request) {
   const image_key = await importImage(env, u.id, (chosen.length === 1 && chosen[0].variantImage) || p.bigImage || (p.productImageSet || [])[0]);
   const item = await createItemFor(env, u.id, {
     type: "col", name, description: desc, amount: price, currency: "USD", ship_required: true, image_key,
-    note: `Ships from overseas: about ${days ? days + " days" : "1–3 weeks"} after dispatch, with tracking. Import tax may apply. Ships to: ${countries.map((c) => DS_COUNTRIES[c]).join(", ")}.`
+    note: `Ships from overseas: about ${days ? days + " days" : "1–3 weeks"} after dispatch, with tracking. Ships to: ${countries.map((c) => DS_COUNTRIES[c]).join(", ")}.`
   }, "web");
   await env.DB.prepare(
     `UPDATE items SET dropship_vid = ?, dropship_pid = ?, dropship_logistic = ?, dropship_from = ?, dropship_countries = ?, dropship_days = ?, dropship_cost_usd = ?, dropship_checked_at = ?, dropship_variants = ?, stock = NULL WHERE id = ?`
