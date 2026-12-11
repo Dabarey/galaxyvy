@@ -4022,7 +4022,7 @@ function coWalletInit() {
   const elements = stripe.elements({ mode: isSub ? 'subscription' : 'payment', amount: Math.max(coTotalMinor(), minMinor), currency: cur.toLowerCase(), paymentMethodTypes: ['card'] });
   const ece = elements.create('expressCheckout', {
     buttonHeight: 48,
-    paymentMethods: { applePay: 'auto', googlePay: 'always', link: 'never', paypal: 'never', amazonPay: 'never', klarna: 'never' },
+    paymentMethods: { applePay: 'always', googlePay: 'always', link: 'never', paypal: 'never', amazonPay: 'never', klarna: 'never' },
     layout: { maxColumns: 2, maxRows: 1 }
   });
   ece.mount(box);
