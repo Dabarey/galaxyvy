@@ -1131,7 +1131,7 @@ async function retryDueWebhooks(env) {
 }
 
 // src/payments.js
-var feeBps = (env) => parseInt(env.PLATFORM_FEE_BPS || "1900", 10);
+var feeBps = (env) => parseInt(env.PLATFORM_FEE_BPS || "1600", 10);
 var refBps = (env) => parseInt(env.REFERRAL_BPS || "100", 10);
 async function payableItem(env, itemId) {
   if (typeof itemId !== "string" || itemId.length > 64) throw notFound("This link is not valid.");
@@ -2676,10 +2676,11 @@ var dropshipOn = (env) => env.DROPSHIP_ENABLED !== "0";
 var DS_HELD_UNTIL = "9999-12-31T00:00:00.000Z";  // seller's money from a dropship sale stays held until CJ gives tracking
 var DS_REFUND_DAYS = (env) => parseFloat(env.DROPSHIP_REFUND_DAYS || "10");
 var DS_COUNTRIES = { US: "United States", GB: "United Kingdom", CA: "Canada", AU: "Australia", NZ: "New Zealand", IE: "Ireland", DE: "Germany", FR: "France", IT: "Italy", ES: "Spain", NL: "Netherlands", BE: "Belgium", SE: "Sweden", DK: "Denmark", NO: "Norway", CH: "Switzerland", AT: "Austria", PL: "Poland", AE: "United Arab Emirates", SA: "Saudi Arabia", SG: "Singapore", MY: "Malaysia", PH: "Philippines", TH: "Thailand", JP: "Japan", IN: "India", LK: "Sri Lanka", ZA: "South Africa", MX: "Mexico", BR: "Brazil" };
-var DS_FEE_KEEP = 0.81;
+// share the seller keeps after GalaxyVy's fee (set by PLATFORM_FEE_BPS)
+var dsKeep = (env) => 1 - feeBps(env) / 10000;
 var DS_MAX_QTY = 5;
 // The sizes/colours a dropship item offers: [{vid, name, cost, out}] (older items: just their one variant)
-var dsVariants = (i) => { try { const v = JSON.parse(i.dropship_variants || "null"); if (Array.isArray(v) && v.length) return v; } catch {} return i.dropship_vid ? [{ vid: i.dropship_vid, name: "", cost: i.dropship_cost_usd || 0 }] : []; };  // what the seller keeps after GalaxyVy's 19%
+var dsVariants = (i) => { try { const v = JSON.parse(i.dropship_variants || "null"); if (Array.isArray(v) && v.length) return v; } catch {} return i.dropship_vid ? [{ vid: i.dropship_vid, name: "", cost: i.dropship_cost_usd || 0 }] : []; };
 // Brands that are often copied: a dropship product may not use them (counterfeits break card-network and Stripe rules)
 var DS_BLOCKED = /\b(nike|adidas|jordan|yeezy|gucci|louis\s*vuitton|chanel|rolex|cartier|prada|dior|herm[eè]s|balenciaga|versace|burberry|fendi|supreme|ray[\s-]?ban|oakley|disney|marvel|pok[eé]mon|hello\s*kitty|sanrio|labubu|lego|barbie|airpods?|beats\s+by|dyson|stanley\s+(cup|tumbler)|north\s*face|replicas?|counterfeit|1\s*:\s*1\s+(copy|quality)|aaa\s+quality|fake)\b/i;
 // How many dropship sales a seller can take per day: 5 until 10 orders have shipped, then 50
@@ -2942,7 +2943,7 @@ async function dropshipCreate(env, request) {
   const cost = Math.max(...variants.map((v) => v.cost));
   const price = Math.round(Number(b.price) * 100) / 100;
   if (!(price > 0)) throw bad("Enter your selling price.");
-  if (price * DS_FEE_KEEP - cost < 0.5) throw bad(`At $${price.toFixed(2)} you'd keep $${(price * DS_FEE_KEEP).toFixed(2)} after GalaxyVy's fee, but CJ costs up to $${cost.toFixed(2)}. Raise the price.`, "no_profit");
+  if (price * dsKeep(env) - cost < 0.5) throw bad(`At $${price.toFixed(2)} you'd keep $${(price * dsKeep(env)).toFixed(2)} after GalaxyVy's fee, but CJ costs up to $${cost.toFixed(2)}. Raise the price.`, "no_profit");
   const nums = picks.flatMap((x) => String(x.days || "").split(/[^0-9]+/).filter(Boolean).map(Number));
   const days = nums.length ? `${Math.min(...nums)}–${Math.max(...nums)}` : "";
   const image_key = await importImage(env, u.id, (chosen.length === 1 && chosen[0].variantImage) || p.bigImage || (p.productImageSet || [])[0]);
@@ -3130,7 +3131,7 @@ async function dropshipDaily(env) {
     const after = before.map((ov) => {
       const v = (p.variants || []).find((x) => x.vid === ov.vid);
       const cost = v && shipPrice != null ? Math.round(((+v.variantSellPrice || 0) + shipPrice) * 100) / 100 : ov.cost;
-      const out = !v || cjVariantStock(v) === 0 || shipPrice == null || priceUsd * DS_FEE_KEEP - cost < 0.5;
+      const out = !v || cjVariantStock(v) === 0 || shipPrice == null || priceUsd * dsKeep(env) - cost < 0.5;
       return { ...ov, cost, out };
     });
     const live = after.filter((v) => !v.out);
@@ -3469,7 +3470,7 @@ function publicConfig(env) {
   return json({
     stripe_publishable_key: env.STRIPE_PUBLISHABLE_KEY || null,
     google_enabled: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
-    fee_pct: parseInt(env.PLATFORM_FEE_BPS || "1900", 10) / 100,
+    fee_pct: feeBps(env) / 100,
     turnstile_site_key: env.TURNSTILE_SECRET_KEY ? env.TURNSTILE_SITE_KEY || null : null,
     referral_pct: parseInt(env.REFERRAL_BPS || "100", 10) / 100,
     min_payment: parseFloat(env.MIN_PAYMENT || "3"),

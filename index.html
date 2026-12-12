@@ -1066,7 +1066,7 @@ select option{background:#120a24;color:#fff}
   <div class="lp-section">
     <div class="lp-cta-box">
       <div class="lp-cta-title">Ready to get paid?</div>
-      <div class="lp-cta-sub">Free to join, no monthly fees. We keep <span class="fee-pct">19%</span> of each payment.</div>
+      <div class="lp-cta-sub">Free to join, no monthly fees. We keep <span class="fee-pct">16%</span> of each payment.</div>
       <button class="lp-btn-gold" onclick="showView('signup')">Get started — it’s free →</button>
       <div style="font-size:11px;color:rgba(255,255,255,.6);margin-top:10px;">Questions? support@galaxyvy.com</div>
     </div>
@@ -1103,7 +1103,7 @@ select option{background:#120a24;color:#fff}
       <div class="fg"><label>Password</label><input type="password" id="su-p" placeholder="8+ characters" autocomplete="new-password"></div>
       <div class="fg"><label>Business / Brand</label><input type="text" id="su-b" placeholder="Your store name"></div>
       <div class="fg"><label>Referral Code (optional)</label><input type="text" id="su-r" placeholder="e.g. JANE3K2" style="text-transform:uppercase"></div>
-      <div class="fee-note" style="margin:0 0 .7rem">Free to join. When you get paid, GalaxyVy keeps <strong class="fee-pct">19%</strong> and you keep the rest. New payments can be withdrawn after a short safety hold.</div>
+      <div class="fee-note" style="margin:0 0 .7rem">Free to join. When you get paid, GalaxyVy keeps <strong class="fee-pct">16%</strong> and you keep the rest. New payments can be withdrawn after a short safety hold.</div>
       <button class="bfull" id="su-btn" onclick="doSignup()">Create Account</button>
       <p class="legal-note">By creating an account (with email or Google) you confirm you are 18 or older and agree to our <a href="/terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
       <div class="asw">Have an account? <a onclick="showView('login')">Sign in</a></div>
@@ -1263,7 +1263,7 @@ select option{background:#120a24;color:#fff}
 // ═══════════════════════════════════════════════
 let CFG = {
   stripe_publishable_key: null, google_enabled: false,
-  fee_pct: 24, referral_pct: 1, min_withdraw: { bank: 100 }
+  fee_pct: 16, referral_pct: 1, min_withdraw: { bank: 100 }
 };
 
 class ApiError extends Error {
@@ -1359,7 +1359,7 @@ async function loadConfig() {
   document.querySelectorAll('.fee-pct').forEach(el => { el.textContent = CFG.fee_pct + '%'; });
 }
 
-// "You receive X after the 19% fee" under the amount fields of the create forms
+// "You receive X after the 16% fee" under the amount fields of the create forms
 function feeNote(prefix) {
   const el = g(prefix + '-fee'); if (!el) return;
   const amt = parseFloat(gi(prefix + '-a')), cur = gi(prefix + '-c') || 'USD';
@@ -1764,7 +1764,7 @@ async function renderUserDash() {
             </select></div>
           </div>
           <div class="fg"><label class="ship-toggle"><input type="checkbox" id="nc-ship" onchange="shipToggle('nc')"><span>📦 Needs shipping — ask the buyer for a delivery address</span></label>
-            <div class="ship-fee-wrap" id="nc-sf-wrap" style="display:none"><label>Shipping fee (optional)</label><input type="number" id="nc-sf" placeholder="0.00 = free shipping" min="0" step="0.01"><div class="photo-hint">Added to the price at checkout. The <span class="fee-pct">19%</span> platform fee applies to the total.</div></div></div>
+            <div class="ship-fee-wrap" id="nc-sf-wrap" style="display:none"><label>Shipping fee (optional)</label><input type="number" id="nc-sf" placeholder="0.00 = free shipping" min="0" step="0.01"><div class="photo-hint">Added to the price at checkout. The <span class="fee-pct">16%</span> platform fee applies to the total.</div></div></div>
           <div class="fg"><label>Photo (optional)</label><div class="photo-pick"><div class="photo-thumb" id="nc-ph-th">📷</div><div><button type="button" class="bxs" onclick="pickPhoto('nc')">Add photo</button> <button type="button" class="bxs rd" id="nc-ph-rm" style="display:none" onclick="clearPhoto('nc')">Remove</button><div class="photo-hint">Shown in your followers’ feed and on the payment page. Collections with a photo can also appear in Discover.</div></div></div></div>
           <div class="fg" id="nc-stock-wrap" style="display:none"><label>Stock (optional)</label><input type="number" id="nc-stock" min="0" max="1000000" step="1" inputmode="numeric" placeholder="Unlimited"><div class="photo-hint">How many you have. It goes down with each sale, and buyers see “Sold out” at 0.</div></div>
           <div class="fg"><label>Digital file (optional)</label><div class="photo-pick"><div class="photo-thumb" id="nc-fl-th">📎</div><div><button type="button" class="bxs" onclick="pickFile('nc')">Add file</button> <button type="button" class="bxs rd" id="nc-fl-rm" style="display:none" onclick="clearFile('nc')">Remove</button><div class="photo-hint" id="nc-fl-name">PDF, ebook, music, zip… (max 25 MB). Buyers get a download link right after paying.</div></div></div></div>
@@ -1834,7 +1834,7 @@ async function renderUserDash() {
             <option value="JPY">🇯🇵 JPY</option><option value="MXN">🇲🇽 MXN</option><option value="HKD">🇭🇰 HKD</option><option value="LKR">🇱🇰 LKR</option><option value="INR">🇮🇳 INR</option><option value="AED">🇦🇪 AED</option><option value="NZD">🇳🇿 NZD</option><option value="ZAR">🇿🇦 ZAR</option><option value="PHP">🇵🇭 PHP</option><option value="MYR">🇲🇾 MYR</option><option value="THB">🇹🇭 THB</option><option value="CHF">🇨🇭 CHF</option><option value="SEK">🇸🇪 SEK</option><option value="NOK">🇳🇴 NOK</option><option value="DKK">🇩🇰 DKK</option><option value="PLN">🇵🇱 PLN</option>
           </select></div>
           <div class="fg" id="nl-ship-wrap"><label class="ship-toggle"><input type="checkbox" id="nl-ship" onchange="shipToggle('nl')"><span>📦 Needs shipping — ask the buyer for a delivery address</span></label>
-            <div class="ship-fee-wrap" id="nl-sf-wrap" style="display:none"><label>Shipping fee (optional)</label><input type="number" id="nl-sf" placeholder="0.00 = free shipping" min="0" step="0.01"><div class="photo-hint">Added to the price at checkout. The <span class="fee-pct">19%</span> platform fee applies to the total.</div></div></div>
+            <div class="ship-fee-wrap" id="nl-sf-wrap" style="display:none"><label>Shipping fee (optional)</label><input type="number" id="nl-sf" placeholder="0.00 = free shipping" min="0" step="0.01"><div class="photo-hint">Added to the price at checkout. The <span class="fee-pct">16%</span> platform fee applies to the total.</div></div></div>
           <div class="fg"><label>Photo (optional)</label><div class="photo-pick"><div class="photo-thumb" id="nl-ph-th">📷</div><div><button type="button" class="bxs" onclick="pickPhoto('nl')">Add photo</button> <button type="button" class="bxs rd" id="nl-ph-rm" style="display:none" onclick="clearPhoto('nl')">Remove</button><div class="photo-hint">Shown in your followers’ feed and on the payment page.</div></div></div></div>
           <div class="fg" id="nl-stock-wrap" style="display:none"><label>Stock (optional)</label><input type="number" id="nl-stock" min="0" max="1000000" step="1" inputmode="numeric" placeholder="Unlimited"><div class="photo-hint">How many you have. It goes down with each sale, and buyers see “Sold out” at 0.</div></div>
           <div class="fg" id="nl-fl-wrap"><label>Digital file (optional)</label><div class="photo-pick"><div class="photo-thumb" id="nl-fl-th">📎</div><div><button type="button" class="bxs" onclick="pickFile('nl')">Add file</button> <button type="button" class="bxs rd" id="nl-fl-rm" style="display:none" onclick="clearFile('nl')">Remove</button><div class="photo-hint" id="nl-fl-name">PDF, ebook, music, zip… (max 25 MB). Buyers get a download link right after paying.</div></div></div></div>
@@ -4630,7 +4630,7 @@ async function loadDropship() {
       ? `⚠️ ${esc(d.blocked)}${d.kyc_status !== 'verified' ? ` <button class="bxs" style="margin-left:.3rem" onclick="spU('p-account')">Go to Account</button>` : ''}`
       : d.connected
         ? `✅ CJdropshipping connected. Orders are ${d.auto_pay ? 'paid automatically from your CJ wallet' : 'created at CJ for you to pay'} — keep your CJ wallet topped up.<br>
-           <span style="color:var(--ink3)">You keep 81% of each sale; CJ's cost comes from your CJ wallet. Your money from a dropship sale is released after CJ gives a tracking number. Orders not shipped within ${d.refund_days} days are refunded to the buyer automatically. Up to ${d.daily_orders} dropship sales a day.</span>`
+           <span style="color:var(--ink3)">You keep ${100 - CFG.fee_pct}% of each sale; CJ's cost comes from your CJ wallet. Your money from a dropship sale is released after CJ gives a tracking number. Orders not shipped within ${d.refund_days} days are refunded to the buyer automatically. Up to ${d.daily_orders} dropship sales a day.</span>`
         : '🔌 Connect your CJdropshipping account to start.';
     g('ds-connect').hidden = d.connected || !!d.blocked;
     g('ds-settings').hidden = !d.connected;
@@ -4645,7 +4645,7 @@ async function loadDropship() {
       ${['failed', 'held'].includes(o.status) && !o.cj_order_id ? `<br><button class="bxs" style="margin-top:.4rem" onclick="dsRetry('${esc(o.id)}', this)">Retry</button>` : ''}</div>`).join('')
       : '<div class="em">No dropship orders yet.</div>';
     g('ds-items').innerHTML = d.items.length ? d.items.map(i => `<div class="ds-o"><b>${esc(i.name)}</b>${i.sold_out ? '<span class="tag failed">Sold out</span>' : ''}<br>
-      Price $${esc(String(i.price))} · CJ cost $${Number(i.cost || 0).toFixed(2)} · you keep about $${(i.price * 0.81 - (i.cost || 0)).toFixed(2)}<br>
+      Price $${esc(String(i.price))} · CJ cost $${Number(i.cost || 0).toFixed(2)} · you keep about $${(i.price * (1 - CFG.fee_pct / 100) - (i.cost || 0)).toFixed(2)}<br>
       Ships to ${esc(i.countries.join(', '))}${i.days ? ' · ' + esc(i.days) + ' days' : ''}</div>`).join('')
       : '<div class="em">No dropship products yet.</div>';
   } catch (e) { st.textContent = e.message; }
@@ -4733,7 +4733,7 @@ function dsMethods() {
   if (keep && +keep < ms.length) g('ds-ship').value = keep;
   g('ds-miss').textContent = cs.length && !ms.length ? 'No single shipping method reaches all the ticked countries — untick some.' : '';
   g('ds-step3').hidden = !cs.length;
-  if (ms.length && !gi('ds-price')) { const sel = dsOptsSel(); if (sel.length) g('ds-price').value = Math.ceil(((Math.max(...sel.map(v => v.cost)) + ms[0].price) / 0.81) * 1.6) - 0.01; }
+  if (ms.length && !gi('ds-price')) { const sel = dsOptsSel(); if (sel.length) g('ds-price').value = Math.ceil(((Math.max(...sel.map(v => v.cost)) + ms[0].price) / (1 - CFG.fee_pct / 100)) * 1.6) - 0.01; }
   dsCalc();
 }
 function dsCalc() {
@@ -4741,9 +4741,9 @@ function dsCalc() {
   const sel = dsOptsSel(), m = (_ds.methods || [])[+g('ds-ship').value];
   if (!sel.length || !m) { g('ds-calc').innerHTML = ''; return; }
   const price = parseFloat(gi('ds-price')) || 0, prod = Math.max(...sel.map(v => v.cost));
-  const cost = prod + m.price, keep = price * 0.81, profit = keep - cost;
+  const cost = prod + m.price, keep = price * (1 - CFG.fee_pct / 100), profit = keep - cost;
   g('ds-calc').innerHTML = `CJ cost (most expensive option): product $${prod.toFixed(2)} + shipping $${m.price.toFixed(2)} = <b>$${cost.toFixed(2)}</b><br>
-    You get after GalaxyVy's 19% fee: $${keep.toFixed(2)} → profit at least <span class="${profit >= 0.5 ? 'good' : 'bad'}">$${profit.toFixed(2)}</span>${profit < 0.5 ? ' — raise the price' : ''}`;
+    You get after GalaxyVy's ${CFG.fee_pct}% fee: $${keep.toFixed(2)} → profit at least <span class="${profit >= 0.5 ? 'good' : 'bad'}">$${profit.toFixed(2)}</span>${profit < 0.5 ? ' — raise the price' : ''}`;
 }
 async function dsCreate() {
   const sel = dsOptsSel(), m = (_ds?.methods || [])[+g('ds-ship').value];
@@ -5073,7 +5073,7 @@ else boot();
     <p class="pol-date">Can't find an answer? Email <a href="mailto:support@galaxyvy.com">support@galaxyvy.com</a> — we reply within 1–2 business days.</p>
 
     <h2>Getting paid</h2>
-    <details><summary>How much does GalaxyVy cost?</summary><p>Joining is free and there are no monthly fees. When you get paid, GalaxyVy keeps <span class="fee-pct">19%</span> of each payment (including any shipping) and you keep the rest. Card processing is included.</p></details>
+    <details><summary>How much does GalaxyVy cost?</summary><p>Joining is free and there are no monthly fees. When you get paid, GalaxyVy keeps <span class="fee-pct">16%</span> of each payment (including any shipping) and you keep the rest. Card processing is included.</p></details>
     <details><summary>Why can't I withdraw a payment straight away?</summary><p>New payments are held for 7 days (14 days for accounts younger than 30 days) before you can withdraw them. Buyers can dispute card payments, so the hold makes sure refunds and chargebacks can be covered. Your dashboard shows how much is on hold and when it becomes available.</p></details>
     <details><summary>Can I get paid automatically?</summary><p>Yes, if you live in the US, UK, Canada, the EU/EEA or Switzerland. On the Withdraw page tap <b>Set up automatic payouts</b> and connect a free Stripe account (your ID and bank details). After that, money that has passed the payment hold is sent to your Stripe account automatically, and Stripe pays it into your bank. Sellers in other countries withdraw by bank transfer.</p></details>
     <details><summary>Why do I need to verify my identity?</summary><p>Before your first withdrawal we ask for a photo of your passport, national ID card or driving licence and a quick selfie. It takes about 2 minutes, you only do it once, and it protects you and your buyers from fraud. Verification is done by Stripe — GalaxyVy never sees or stores your documents, only whether the check passed.</p></details>
@@ -5093,7 +5093,7 @@ else boot();
     <h2>Buyers</h2>
     <details><summary>Is it safe to pay?</summary><p>Payments are processed by Stripe. Card details go straight to Stripe and never touch GalaxyVy's servers.</p></details>
     <details><summary>I paid but need help with my order</summary><p>Contact the seller first — their name is on the payment page and your receipt. If you can't reach them, email support@galaxyvy.com with your receipt reference.</p></details>
-    <details><summary>How do refunds work?</summary><p>Refunds are arranged with the seller. If a payment is refunded or charged back, the full refunded amount is taken back from the seller's balance (and any referral earnings on that sale are reversed). GalaxyVy's 19% fee is not returned on refunds, because the card networks keep their fees too.</p></details>
+    <details><summary>How do refunds work?</summary><p>Refunds are arranged with the seller. If a payment is refunded or charged back, the full refunded amount is taken back from the seller's balance (and any referral earnings on that sale are reversed). GalaxyVy's 16% fee is not returned on refunds, because the card networks keep their fees too.</p></details>
 
     <h2>Referrals &amp; account</h2>
     <details><summary>How does the 1% referral programme work?</summary><p>Share your referral link (Referrals in your dashboard). When someone signs up with it, you earn 1% of every payment they receive, for as long as they use GalaxyVy. It comes out of GalaxyVy's fee — your referrals keep their full share. Referral earnings follow the same hold as payments.</p></details>
@@ -5213,7 +5213,7 @@ else boot();
   </nav>
   <div class="pol-content">
     <h1>Terms of Service</h1>
-    <p class="pol-eff">Last updated: December 11, 2026</p>
+    <p class="pol-eff">Last updated: December 12, 2026</p>
 
     <h2>1. Acceptance of Terms</h2>
     <p>By creating an account or using GalaxyVy (galaxyvy.com) in any way, as a seller, creator or buyer, you agree to these Terms of Service and our Privacy Policy. If you do not agree, you must not use the platform.</p>
@@ -5242,7 +5242,7 @@ else boot();
     <p>You must choose the country where you actually live and use details that belong to you.</p>
 
     <h2>6. Payments and Fees</h2>
-    <p>A platform fee of <span class="fee-pct">19%</span> applies to every payment and subscription charge made through GalaxyVy, calculated on the full amount the buyer pays, including any shipping fee. There are no monthly fees.</p>
+    <p>A platform fee of <span class="fee-pct">16%</span> applies to every payment and subscription charge made through GalaxyVy, calculated on the full amount the buyer pays, including any shipping fee. There are no monthly fees.</p>
     <ul>
       <li><strong>Stripe sellers:</strong> each payment goes to your own Stripe account, and our fee is deducted automatically. Stripe pays your bank on your Stripe payout schedule.</li>
       <li><strong>Bank transfer sellers:</strong> payments are collected by GalaxyVy, and your share (after the fee) is credited to your GalaxyVy balance and paid out as described in section 9.</li>
