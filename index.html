@@ -1263,7 +1263,7 @@ select option{background:#120a24;color:#fff}
 // ═══════════════════════════════════════════════
 let CFG = {
   stripe_publishable_key: null, google_enabled: false,
-  fee_pct: 16, referral_pct: 1, min_withdraw: { bank: 100 }
+  fee_pct: 16, profile_sub_fee_pct: 19, referral_pct: 1, min_withdraw: { bank: 100 }
 };
 
 class ApiError extends Error {
@@ -1357,6 +1357,7 @@ async function loadConfig() {
   try { CFG = Object.assign(CFG, await api('GET', '/api/config')); }
   catch (e) { console.error('Could not load config', e); }
   document.querySelectorAll('.fee-pct').forEach(el => { el.textContent = CFG.fee_pct + '%'; });
+  document.querySelectorAll('.psub-fee-pct').forEach(el => { el.textContent = (CFG.profile_sub_fee_pct || 19) + '%'; });
 }
 
 // "You receive X after the 16% fee" under the amount fields of the create forms
@@ -5073,7 +5074,7 @@ else boot();
     <p class="pol-date">Can't find an answer? Email <a href="mailto:support@galaxyvy.com">support@galaxyvy.com</a> — we reply within 1–2 business days.</p>
 
     <h2>Getting paid</h2>
-    <details><summary>How much does GalaxyVy cost?</summary><p>Joining is free and there are no monthly fees. When you get paid, GalaxyVy keeps <span class="fee-pct">16%</span> of each payment (including any shipping) and you keep the rest. Card processing is included.</p></details>
+    <details><summary>How much does GalaxyVy cost?</summary><p>Joining is free and there are no monthly fees. When you get paid, GalaxyVy keeps <span class="fee-pct">16%</span> of each payment (including any shipping) and you keep the rest — <span class="psub-fee-pct">19%</span> for profile subscriptions (fans subscribing to your profile). Card processing is included.</p></details>
     <details><summary>Why can't I withdraw a payment straight away?</summary><p>New payments are held for 7 days (14 days for accounts younger than 30 days) before you can withdraw them. Buyers can dispute card payments, so the hold makes sure refunds and chargebacks can be covered. Your dashboard shows how much is on hold and when it becomes available.</p></details>
     <details><summary>Can I get paid automatically?</summary><p>Yes, if you live in the US, UK, Canada, the EU/EEA or Switzerland. On the Withdraw page tap <b>Set up automatic payouts</b> and connect a free Stripe account (your ID and bank details). After that, money that has passed the payment hold is sent to your Stripe account automatically, and Stripe pays it into your bank. Sellers in other countries withdraw by bank transfer.</p></details>
     <details><summary>Why do I need to verify my identity?</summary><p>Before your first withdrawal we ask for a photo of your passport, national ID card or driving licence and a quick selfie. It takes about 2 minutes, you only do it once, and it protects you and your buyers from fraud. Verification is done by Stripe — GalaxyVy never sees or stores your documents, only whether the check passed.</p></details>
@@ -5242,7 +5243,7 @@ else boot();
     <p>You must choose the country where you actually live and use details that belong to you.</p>
 
     <h2>6. Payments and Fees</h2>
-    <p>A platform fee of <span class="fee-pct">16%</span> applies to every payment and subscription charge made through GalaxyVy, calculated on the full amount the buyer pays, including any shipping fee. There are no monthly fees.</p>
+    <p>A platform fee of <span class="fee-pct">16%</span> applies to every payment and subscription charge made through GalaxyVy, except profile subscriptions (fans subscribing to a seller’s profile), where the fee is <span class="psub-fee-pct">19%</span>. The fee is calculated on the full amount the buyer pays, including any shipping fee. There are no monthly fees.</p>
     <ul>
       <li><strong>Stripe sellers:</strong> each payment goes to your own Stripe account, and our fee is deducted automatically. Stripe pays your bank on your Stripe payout schedule.</li>
       <li><strong>Bank transfer sellers:</strong> payments are collected by GalaxyVy, and your share (after the fee) is credited to your GalaxyVy balance and paid out as described in section 9.</li>
@@ -5549,6 +5550,7 @@ document.addEventListener('keydown', e => {
         <div class="fg"><label>Currency</label><select id="ep-fan-c"><option value="USD">🇺🇸 USD</option><option value="EUR">🇪🇺 EUR</option><option value="GBP">🇬🇧 GBP</option><option value="AUD">🇦🇺 AUD</option><option value="CAD">🇨🇦 CAD</option><option value="SGD">🇸🇬 SGD</option><option value="JPY">🇯🇵 JPY</option><option value="MXN">🇲🇽 MXN</option><option value="HKD">🇭🇰 HKD</option><option value="LKR">🇱🇰 LKR</option><option value="INR">🇮🇳 INR</option><option value="AED">🇦🇪 AED</option><option value="NZD">🇳🇿 NZD</option><option value="ZAR">🇿🇦 ZAR</option><option value="PHP">🇵🇭 PHP</option><option value="MYR">🇲🇾 MYR</option><option value="THB">🇹🇭 THB</option><option value="CHF">🇨🇭 CHF</option><option value="SEK">🇸🇪 SEK</option><option value="NOK">🇳🇴 NOK</option><option value="DKK">🇩🇰 DKK</option><option value="PLN">🇵🇱 PLN</option></select></div>
         <div class="fg"><label>What subscribers get (optional)</label><input type="text" id="ep-fan-d" maxlength="200" placeholder="e.g. All my private sketches and early access"></div>
         <div class="photo-hint">Changing the price only affects new subscribers — current ones keep the price they signed up at.</div>
+        <div class="photo-hint">GalaxyVy keeps <b class="psub-fee-pct">19%</b> of profile subscription payments.</div>
       </div>
     </div>
     <button class="ba" onclick="saveProfile()" id="ep-save-btn">Save Profile</button>

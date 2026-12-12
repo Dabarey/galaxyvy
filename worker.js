@@ -1132,6 +1132,9 @@ async function retryDueWebhooks(env) {
 
 // src/payments.js
 var feeBps = (env) => parseInt(env.PLATFORM_FEE_BPS || "1600", 10);
+// Profile fan subscriptions (the one plan set in Edit Profile) have their own fee: 19% by default
+var profileSubFeeBps = (env) => parseInt(env.PROFILE_SUB_FEE_BPS || "1900", 10);
+var feeBpsFor = (env, item) => item && item.profile_plan ? profileSubFeeBps(env) : feeBps(env);
 var refBps = (env) => parseInt(env.REFERRAL_BPS || "100", 10);
 async function payableItem(env, itemId) {
   if (typeof itemId !== "string" || itemId.length > 64) throw notFound("This link is not valid.");
@@ -1244,11 +1247,11 @@ async function recordPayment(env, ctx, order, p) {
     ]));
     throw new HttpError(409, "Payment amount did not match the order. It has been flagged for review.", "amount_mismatch");
   }
-  const item = await env.DB.prepare("SELECT id, type, name, file_key, dropship_vid FROM items WHERE id = ?").bind(order.item_id).first();
+  const item = await env.DB.prepare("SELECT id, type, name, file_key, dropship_vid, profile_plan FROM items WHERE id = ?").bind(order.item_id).first();
   const downloadToken = item?.file_key ? newDownloadToken() : null;
   const owner = await env.DB.prepare("SELECT id, email, referrer_id, notify_sales, business_name, full_name FROM users WHERE id = ?").bind(order.owner_id).first();
   const gross = p.grossMinor;
-  const fee = Math.round(gross * feeBps(env) / 1e4);
+  const fee = Math.round(gross * feeBpsFor(env, item) / 1e4);
   const net = gross - fee;
   const referrer = owner?.referrer_id && owner.referrer_id !== owner.id ? owner.referrer_id : null;
   const refAmt = referrer ? Math.round(gross * refBps(env) / 1e4) : 0;
@@ -1500,7 +1503,7 @@ async function stripeCreateIntent(env, request) {
     amount: String(order.amount_minor),
     currency: order.currency.toLowerCase(),
     description: String(item.name).slice(0, 200),
-    ...dest ? { "transfer_data[destination]": dest, application_fee_amount: String(Math.round(order.amount_minor * feeBps(env) / 1e4)) } : {},
+    ...dest ? { "transfer_data[destination]": dest, application_fee_amount: String(Math.round(order.amount_minor * feeBpsFor(env, item) / 1e4)) } : {},
     "payment_method_types[]": "card",
     "metadata[order_id]": order.id,
     "metadata[item_id]": item.id
@@ -1699,7 +1702,7 @@ async function stripeSubscribe(env, request) {
       "payment_settings[payment_method_types][]": "card",
       "metadata[sub_id]": row.id,
       "metadata[item_id]": item.id,
-      ...dest ? { "transfer_data[destination]": dest, application_fee_percent: String(feeBps(env) / 100) } : {},
+      ...dest ? { "transfer_data[destination]": dest, application_fee_percent: String(feeBpsFor(env, item) / 100) } : {},
       "expand[]": "latest_invoice.payment_intent"
     }
   });
@@ -3471,6 +3474,7 @@ function publicConfig(env) {
     stripe_publishable_key: env.STRIPE_PUBLISHABLE_KEY || null,
     google_enabled: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
     fee_pct: feeBps(env) / 100,
+    profile_sub_fee_pct: profileSubFeeBps(env) / 100,
     turnstile_site_key: env.TURNSTILE_SECRET_KEY ? env.TURNSTILE_SITE_KEY || null : null,
     referral_pct: parseInt(env.REFERRAL_BPS || "100", 10) / 100,
     min_payment: parseFloat(env.MIN_PAYMENT || "3"),

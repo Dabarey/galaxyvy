@@ -56,6 +56,7 @@
     "EMAIL_FROM": "GalaxyVy <support@galaxyvy.com>",
     "EMAIL_REPLY_TO": "support@galaxyvy.com",
     "PLATFORM_FEE_BPS": "1600",
+    "PROFILE_SUB_FEE_BPS": "1900",
     "REFERRAL_BPS": "100",
     "MIN_WITHDRAW_BANK": "100",
     // Dropshipping: every ID-verified seller can connect their own CJdropshipping account ("0" turns it off for everyone).
